@@ -48,6 +48,29 @@ class Booking_funnel_api_v1 extends EA_Controller
         }
     }
 
+    /**
+     * GET api/v1/booking_heard_from?from=&till=: [{heardFrom, paid, paidAmount}]
+     */
+    public function heard_from(): void
+    {
+        try {
+            $rows = $this->booking_funnel->heard_from((string) request('from'), (string) request('till'));
+
+            json_response(
+                array_map(
+                    fn($row) => [
+                        'heardFrom' => $row['heard_from'],
+                        'paid' => $row['paid'],
+                        'paidAmount' => $row['paid_amount'],
+                    ],
+                    $rows,
+                ),
+            );
+        } catch (Throwable $e) {
+            json_exception($e);
+        }
+    }
+
     public function abandoned(): void
     {
         try {

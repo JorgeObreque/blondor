@@ -105,6 +105,7 @@ class Payments_selftest
             'test_price_change_does_not_revalue_a_paid_appointment',
             'test_catalog_change_does_not_revalue_a_paid_appointment',
             'test_attribution_code_reaches_the_appointment_and_the_api',
+            'test_heard_from_reaches_the_appointment_and_the_report',
             'test_funnel_counts_each_step_once_and_lists_unpaid_bookings',
             'test_reschedule_keeps_the_payment',
             'test_reschedule_survives_a_catalog_price_change',
@@ -1315,6 +1316,51 @@ class Payments_selftest
 
         // The price of the service goes back to what it was (the other tests use it).
         $this->CI->db->update('services', ['price' => 45000], ['id' => $this->fixtures['services']['exact']]);
+    }
+
+    /**
+     * "¿Cómo nos conociste?" viaja de la reserva apartada a la cita pagada y sale en el reporte; una respuesta que no es
+     * de la lista se descarta.
+     */
+    protected function test_heard_from_reaches_the_appointment_and_the_report(): void
+    {
+        $this->fake_webpay('authorized');
+
+        $this->equals(null, $this->CI->booking_payments->heard_from('chatgpt<script>'), 'Una respuesta inventada se descarta');
+        $this->equals(null, $this->CI->booking_payments->heard_from(''), 'Sin respuesta queda vacío');
+
+        $request = $this->request('exact', null, null, $this->test_email('heardfrom'));
+        $request['heard_from'] = 'ia';
+
+        $booking = $this->CI->booking_payments->prepare($request, [
+            'idempotency_key' => 'zztestheardfrom',
+            'ip' => $this->test_ip('heardfrom'),
+            'email' => $this->test_email('heardfrom'),
+        ]);
+
+        $hold = $this->CI->booking_payments_model->find_by_hash($booking['hold_token']);
+
+        $this->equals('ia', $hold['heard_from'], 'La reserva apartada guarda cómo nos conoció');
+
+        $this->CI->booking_payments->start_payment($booking['hold_token'], 'deposit', 'zztestheardfrom');
+
+        $token = array_key_last($this->transactions);
+
+        $this->CI->booking_payments->handle_webpay_return([
+            'token_ws' => $token,
+            'TBK_ORDEN_COMPRA' => $this->transactions[$token]['buy_order'],
+        ]);
+
+        $appointment = $this->appointment_of($booking['hold_token']);
+
+        $this->equals('ia', $appointment['heard_from'], 'La cita pagada guarda cómo nos conoció');
+
+        $this->CI->load->library('booking_funnel');
+
+        $report = $this->CI->booking_funnel->heard_from(date('Y-m-d'), date('Y-m-d'));
+        $ia = array_values(array_filter($report, fn($row) => $row['heard_from'] === 'ia'));
+
+        $this->ok($ia && $ia[0]['paid'] >= 1, 'El reporte cuenta la reserva pagada en "ia"');
     }
 
     /**

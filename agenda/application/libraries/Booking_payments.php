@@ -57,6 +57,11 @@ class Booking_payments
     const MAX_ATTEMPTS = 5;
 
     /**
+     * Respuestas de "¿Cómo nos conociste?" en la reserva pública (application/views/pages/booking.php).
+     */
+    const HEARD_FROM = ['ia', 'google', 'instagram', 'recomendacion', 'clienta', 'otro'];
+
+    /**
      * Intentos de entrega de un aviso antes de dejarlo como fallido.
      */
     const OUTBOX_MAX_ATTEMPTS = 6;
@@ -232,6 +237,7 @@ class Booking_payments
                     'customer_snapshot' => json_encode($plan['customer'], JSON_UNESCAPED_UNICODE),
                     'notes' => $plan['notes'],
                     'attribution_code' => $plan['attribution_code'],
+                    'heard_from' => $plan['heard_from'],
                     'id_users_customer' => $plan['customer_id'],
                     'id_appointments' => $plan['appointment_id'],
                     'ip_hash' => $this->fingerprint((string) ($context['ip'] ?? '')),
@@ -375,6 +381,8 @@ class Booking_payments
             'attribution_code' => $appointment_id === null
                 ? $this->attribution_code($request['attribution_code'] ?? null)
                 : null,
+            // "¿Cómo nos conociste?": igual que el origen, solo en reservas nuevas y fuera de la firma.
+            'heard_from' => $appointment_id === null ? $this->heard_from($request['heard_from'] ?? null) : null,
             'customer' => $this->customer_snapshot($customer, (string) ($context['ip'] ?? '')),
             'signature' => [
                 'service' => $service_id,
@@ -660,6 +668,14 @@ class Booking_payments
         $code = strtoupper(trim($value));
 
         return preg_match('/^[A-Z0-9][A-Z0-9:_-]{1,47}$/', $code) ? $code : null;
+    }
+
+    /**
+     * The answer to "¿Cómo nos conociste?", or null when it is empty or not one of the options of the form.
+     */
+    public function heard_from($value): ?string
+    {
+        return is_string($value) && in_array($value, self::HEARD_FROM, true) ? $value : null;
     }
 
     /**
@@ -1297,6 +1313,7 @@ class Booking_payments
             $appointment['color'] = $service['color'] ?? null;
             // Solo la cita nueva recibe el origen: una cita que ya existía conserva el suyo.
             $appointment['attribution_code'] = $hold['attribution_code'] ?? null;
+            $appointment['heard_from'] = $hold['heard_from'] ?? null;
         }
 
         $appointment_id = $this->CI->appointments_model->save($appointment, (int) $hold['id']);

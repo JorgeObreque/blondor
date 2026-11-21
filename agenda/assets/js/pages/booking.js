@@ -1287,8 +1287,13 @@ App.Pages.Booking = (function () {
             data.customer.id = vars('customer_data').id;
             // Blondor: la capacidad de cambiar esta cita (no un id suelto).
             data.manage_token = vars('manage_token');
-        } else if (ATTRIBUTION) {
-            data.attribution_code = ATTRIBUTION;
+        } else {
+            if (ATTRIBUTION) {
+                data.attribution_code = ATTRIBUTION;
+            }
+
+            // Blondor: "¿Cómo nos conociste?" (opcional, solo reservas nuevas).
+            data.heard_from = String($('#heard-from').val() || '');
         }
 
         return data;

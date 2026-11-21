@@ -138,6 +138,25 @@ $manage_mode = vars('manage_mode');
 
                 <?php component('custom_fields'); ?>
 
+                <?php if (!$manage_mode): ?>
+                    <!-- Blondor: mide lo que el ?ref= no ve (quien llega por ChatGPT o una recomendación). -->
+                    <label class="bk-field" for="heard-from">
+                        <span class="bk-field__label">
+                            ¿Cómo nos conociste?
+                            <span class="bk-field__optional">opcional</span>
+                        </span>
+                        <select id="heard-from">
+                            <option value="">Elige una opción</option>
+                            <option value="ia">ChatGPT u otra IA</option>
+                            <option value="google">Google o Google Maps</option>
+                            <option value="instagram">Instagram</option>
+                            <option value="recomendacion">Me lo recomendaron</option>
+                            <option value="clienta">Ya soy clienta</option>
+                            <option value="otro">Otro</option>
+                        </select>
+                    </label>
+                <?php endif; ?>
+
                 <label class="bk-check" for="bk-remember">
                     <input type="checkbox" id="bk-remember" checked>
                     <span>Recordar mis datos en este teléfono</span>

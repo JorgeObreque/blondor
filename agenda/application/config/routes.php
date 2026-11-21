@@ -163,6 +163,8 @@ $route['api/v1/booking_funnel']['get'] = 'api/v1/booking_funnel_api_v1/index';
 
 $route['api/v1/booking_abandoned']['get'] = 'api/v1/booking_funnel_api_v1/abandoned';
 
+$route['api/v1/booking_heard_from']['get'] = 'api/v1/booking_funnel_api_v1/heard_from';
+
 /*
 | -------------------------------------------------------------------------
 | CUSTOM ROUTING

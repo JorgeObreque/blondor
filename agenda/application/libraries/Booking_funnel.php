@@ -146,6 +146,40 @@ class Booking_funnel
     }
 
     /**
+     * Reservas nuevas pagadas entre $from y $till según lo que respondieron a "¿Cómo nos conociste?" (heardFrom null:
+     * no respondió o reservó antes de que existiera la pregunta). Mismas reglas de "pagada" que report().
+     *
+     * @return array [{heard_from, paid: n, paid_amount: float}]
+     */
+    public function heard_from(string $from, string $till): array
+    {
+        [$start, $end] = $this->period($from, $till);
+
+        $holds = $this->CI->db->dbprefix('booking_holds');
+
+        $rows = $this->CI->db
+            ->query(
+                "SELECT COALESCE(h.heard_from, '') AS answer, COUNT(*) AS paid, SUM(h.paid_amount) AS amount" .
+                " FROM `$holds` h WHERE h.status = 'paid' AND h.paid_amount > 0 AND h.id_appointments IS NOT NULL" .
+                ' AND h.create_datetime >= ? AND h.create_datetime < ?' .
+                " AND NOT EXISTS (SELECT 1 FROM `$holds` o WHERE o.id_appointments = h.id_appointments" .
+                " AND o.id < h.id AND o.status = 'paid')" .
+                ' GROUP BY answer ORDER BY paid DESC',
+                [$start, $end],
+            )
+            ->result_array();
+
+        return array_map(
+            fn($row) => [
+                'heard_from' => $row['answer'] === '' ? null : (string) $row['answer'],
+                'paid' => (int) $row['paid'],
+                'paid_amount' => (float) $row['amount'],
+            ],
+            $rows,
+        );
+    }
+
+    /**
      * Reservas nuevas que apartaron hora y no se pagaron (expiraron, la clienta se arrepintió o Webpay rechazó)
      * entre $from y $till. "recovered" dice si esa clienta tiene una cita reservada después.
      */

@@ -980,6 +980,7 @@ body.bk-locked {
 
 .bk-field input,
 .bk-field textarea,
+.bk-field select,
 .bk-form .form-control {
   width: 100%;
   min-height: 50px;
@@ -1028,6 +1029,7 @@ body.bk-locked {
 
 .bk-field input:focus,
 .bk-field textarea:focus,
+.bk-field select:focus,
 .bk-form .form-control:focus {
   outline: 0;
   border-color: var(--bk-blue);
