@@ -1762,3 +1762,115 @@ body.agenda-locked {
 body:has(#agenda-page) #footer {
   display: none;
 }
+
+/* Visor de fotos de la ficha ------------------------------------------------ */
+/* La app instalada no tiene barra del navegador: la foto se ve aquí, con botón para cerrar. */
+
+.photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1090;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 14, 20, 0.96);
+  color: #fff;
+  touch-action: pan-y pinch-zoom;
+}
+
+.photo-viewer[hidden] {
+  display: none;
+}
+
+.photo-viewer__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px 16px;
+}
+
+.photo-viewer__label {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.photo-viewer__close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.photo-viewer__close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.photo-viewer__stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+
+.photo-viewer__img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.photo-viewer__nav {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 0;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-viewer__nav[hidden] {
+  display: none;
+}
+
+.photo-viewer__nav svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.photo-viewer__nav--prev {
+  left: 8px;
+}
+
+.photo-viewer__nav--prev svg {
+  transform: rotate(180deg);
+}
+
+.photo-viewer__nav--next {
+  right: 8px;
+}

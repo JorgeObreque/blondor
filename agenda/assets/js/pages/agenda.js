@@ -1711,7 +1711,7 @@ App.Pages.Agenda = (function () {
                     .map(
                         (photo) => `
                     <div class="record-photo">
-                        <a href="${App.Http.Agenda.photoUrl(photo.id)}" target="_blank" rel="noopener">
+                        <a href="${App.Http.Agenda.photoUrl(photo.id)}" data-photo-view data-photo-kind-label="${photo.kind === 'antes' ? 'Antes' : 'Después'}">
                             <img src="${App.Http.Agenda.photoUrl(photo.id)}" alt="Foto ${photo.kind === 'antes' ? 'antes' : 'después'}" loading="lazy">
                         </a>
                         <span class="record-photo__kind">${photo.kind === 'antes' ? 'Antes' : 'Después'}</span>
@@ -1720,6 +1720,130 @@ App.Pages.Agenda = (function () {
                     )
                     .join('')}
             </div>`;
+    }
+
+    /**
+     * Photo viewer inside the agenda. The installed app has no browser bar, so opening the bare image left the
+     * user without a way back: the viewer closes with its button, the phone "back", Escape or a swipe down.
+     */
+    const photoViewer = {$el: null, photos: [], index: 0, touch: null};
+
+    function photoViewerElement() {
+        if (photoViewer.$el) {
+            return photoViewer.$el;
+        }
+
+        photoViewer.$el = $(`
+            <div class="photo-viewer" role="dialog" aria-modal="true" aria-label="Foto" hidden>
+                <div class="photo-viewer__bar">
+                    <span class="photo-viewer__label"></span>
+                    <button type="button" class="photo-viewer__close" data-photo-close aria-label="Cerrar foto">
+                        ${ICONS.close}<span>Cerrar</span>
+                    </button>
+                </div>
+                <div class="photo-viewer__stage" data-photo-close>
+                    <img class="photo-viewer__img" alt="">
+                </div>
+                <button type="button" class="photo-viewer__nav photo-viewer__nav--prev" data-photo-step="-1" aria-label="Foto anterior">${ICONS.chevron}</button>
+                <button type="button" class="photo-viewer__nav photo-viewer__nav--next" data-photo-step="1" aria-label="Foto siguiente">${ICONS.chevron}</button>
+            </div>`).appendTo('body');
+
+        const $el = photoViewer.$el;
+
+        $el.on('click', '[data-photo-close]', (event) => {
+            if (event.target === event.currentTarget || $(event.currentTarget).is('button')) {
+                closePhotoViewer();
+            }
+        });
+
+        $el.on('click', '[data-photo-step]', (event) => {
+            showPhoto(photoViewer.index + Number($(event.currentTarget).data('photo-step')));
+        });
+
+        $el.on('touchstart', (event) => {
+            const touch = event.originalEvent.touches[0];
+            photoViewer.touch = event.originalEvent.touches.length === 1 ? {x: touch.clientX, y: touch.clientY} : null;
+        });
+
+        $el.on('touchend', (event) => {
+            const start = photoViewer.touch;
+            photoViewer.touch = null;
+
+            if (!start) {
+                return;
+            }
+
+            const touch = event.originalEvent.changedTouches[0];
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+                showPhoto(photoViewer.index + (dx < 0 ? 1 : -1));
+            } else if (dy > 80 && dy > Math.abs(dx)) {
+                closePhotoViewer();
+            }
+        });
+
+        return $el;
+    }
+
+    function isPhotoViewerOpen() {
+        return Boolean(photoViewer.$el) && !photoViewer.$el.prop('hidden');
+    }
+
+    function showPhoto(index) {
+        const photos = photoViewer.photos;
+
+        if (!photos.length) {
+            return;
+        }
+
+        photoViewer.index = (index + photos.length) % photos.length;
+
+        const photo = photos[photoViewer.index];
+        const $el = photoViewerElement();
+
+        $el.find('.photo-viewer__img').attr({src: photo.src, alt: 'Foto ' + photo.label.toLowerCase()});
+        $el.find('.photo-viewer__label').text(
+            photo.label + (photos.length > 1 ? ' · ' + (photoViewer.index + 1) + ' de ' + photos.length : ''),
+        );
+        $el.find('.photo-viewer__nav').prop('hidden', photos.length < 2);
+    }
+
+    function openPhotoViewer($link) {
+        const $links = $link.closest('.record-photos').find('[data-photo-view]');
+
+        photoViewer.photos = $links
+            .map((index, element) => ({src: element.getAttribute('href'), label: element.dataset.photoKindLabel || 'Foto'}))
+            .get();
+
+        showPhoto(Math.max(0, $links.index($link)));
+        photoViewerElement().prop('hidden', false);
+        $('body').addClass('agenda-locked');
+
+        if (!history.state || !history.state.agendaPhoto) {
+            history.pushState({agendaPhoto: true}, '');
+        }
+
+        photoViewer.$el.find('.photo-viewer__close').trigger('focus');
+    }
+
+    function closePhotoViewer(fromHistory = false) {
+        if (!isPhotoViewerOpen()) {
+            return;
+        }
+
+        photoViewer.$el.prop('hidden', true);
+        photoViewer.$el.find('.photo-viewer__img').attr('src', '');
+
+        if (!topSheet()) {
+            $('body').removeClass('agenda-locked');
+        }
+
+        if (!fromHistory && history.state && history.state.agendaPhoto) {
+            skipPopstate++;
+            history.back();
+        }
     }
 
     function renderField(field, value, scope) {
@@ -2477,10 +2601,34 @@ App.Pages.Agenda = (function () {
             }
         });
 
+        // Photos open in the in-app viewer (the installed app has no browser "back" for a bare image).
+        $(document).on('click', '[data-photo-view]', (event) => {
+            event.preventDefault();
+            openPhotoViewer($(event.currentTarget));
+        });
+
+        $(document).on('keydown', (event) => {
+            if (!isPhotoViewerOpen()) {
+                return;
+            }
+
+            if (event.key === 'Escape') {
+                event.stopImmediatePropagation();
+                closePhotoViewer();
+            } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                showPhoto(photoViewer.index + (event.key === 'ArrowLeft' ? -1 : 1));
+            }
+        });
+
         // Android "back" closes the open sheet instead of leaving the page.
         window.addEventListener('popstate', () => {
             if (skipPopstate > 0) {
                 skipPopstate--;
+                return;
+            }
+
+            if (isPhotoViewerOpen()) {
+                closePhotoViewer(true);
                 return;
             }
 
