@@ -124,17 +124,16 @@ class Booking extends EA_Controller
             $disable_booking_message = setting('disable_booking_message');
 
             html_vars([
-                'show_message' => true,
-                'page_title' => lang('page_title') . ' ' . $company_name,
-                'message_title' => lang('booking_is_disabled'),
+                'page_title' => 'Agenda cerrada',
+                'company_name' => $company_name,
                 'message_text' => $disable_booking_message,
-                'message_icon' => base_url('assets/img/error.png'),
                 'google_analytics_code' => $google_analytics_code,
                 'matomo_analytics_url' => $matomo_analytics_url,
                 'matomo_analytics_site_id' => $matomo_analytics_site_id,
             ]);
 
-            $this->load->view('pages/booking_message');
+            // Blondor: aviso con el estilo de la reserva, con WhatsApp para agendar.
+            $this->load->view('pages/booking_closed');
 
             return;
         }
