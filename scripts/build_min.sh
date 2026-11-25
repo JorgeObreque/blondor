@@ -23,7 +23,8 @@ for src in \
   assets/css/pages/gift_card.css \
   assets/js/pages/gift_card_admin.js \
   assets/js/http/gift_card_admin_http_client.js \
-  assets/css/pages/gift_card_admin.css; do
+  assets/css/pages/gift_card_admin.css \
+  assets/js/pages/booking_settings.js; do
   dst="${src%.*}.min.${src##*.}"
   cp "$src" "$dst"
   echo "$dst"

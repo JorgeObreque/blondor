@@ -75,7 +75,8 @@
                             <tbody><!-- Dynamic Content --></tbody>
                         </table>
 
-                        <?php if (can('view', PRIV_BLOCKED_PERIODS)): ?>
+                        <?php /* Blondor: los cierres se hacen con el botón "Agenda online" de la app. */ ?>
+                        <?php if (false): ?>
                             <h5 class="text-black-50 mb-3 fw-light"><?= lang('blocked_periods') ?></h5>
 
                             <p class="form-text text-muted">

@@ -160,8 +160,6 @@ App.Pages.BookingSettings = (function () {
 
             updateRequireSwitch($requireSwitch);
         });
-
-        $disableBookingMessage.closest('.form-group').prop('hidden', !$disableBooking.prop('checked'));
     }
 
     /**
@@ -202,21 +200,12 @@ App.Pages.BookingSettings = (function () {
     }
 
     /**
-     * Toggle the message container.
-     */
-    function onDisableBookingClick() {
-        $disableBookingMessage.closest('.form-group').prop('hidden', !$disableBooking.prop('checked'));
-    }
-
-    /**
      * Initialize the module.
      */
     function initialize() {
         const bookingSettings = vars('booking_settings');
 
         $saveSettings.on('click', onSaveSettingsClick);
-
-        $disableBooking.on('click', onDisableBookingClick);
 
         $bookingSettings
             .on('click', '.display-switch', onDisplaySwitchClick)

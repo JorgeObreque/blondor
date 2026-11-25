@@ -394,7 +394,9 @@
                                         </div>
                                     </div>
 
-                                    <div>
+                                    <!-- Blondor: la agenda online se cierra desde el botón "Agenda online" de la app; este
+                                         interruptor queda escondido (su valor se conserva). -->
+                                    <div hidden>
                                         <div class="form-check form-switch">
                                             <input class="form-check-input" type="checkbox" id="disable-booking"
                                                    data-field="disable_booking">
@@ -410,10 +412,14 @@
                                         </div>
                                     </div>
 
-                                    <div class="form-group mb-3" hidden>
+                                    <div class="form-group mb-3">
                                         <label class="form-label" for="disable-booking-message">
-                                            <?= lang('display_message') ?>
+                                            Mensaje cuando la agenda online está cerrada
                                         </label>
+                                        <div class="form-text text-muted mb-2">
+                                            <small>Se muestra en la página de reservas mientras la agenda esté cerrada
+                                                "hasta que la vuelva a abrir" desde el botón Agenda online de la app.</small>
+                                        </div>
                                         <textarea id="disable-booking-message" cols="30" rows="10"
                                                   class="mb-3"></textarea>
                                     </div>
