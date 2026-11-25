@@ -112,7 +112,10 @@ class Booking extends EA_Controller
         $company_name = setting('company_name');
         $company_logo = setting('company_logo');
         $company_color = setting('company_color');
-        $disable_booking = setting('disable_booking');
+        $this->load->model('online_closures_model');
+
+        // Blondor: the team can also close the online agenda from its app until it opens it again.
+        $disable_booking = setting('disable_booking') || $this->online_closures_model->is_closed_until_reopened();
         $google_analytics_code = setting('google_analytics_code');
         $matomo_analytics_url = setting('matomo_analytics_url');
         $matomo_analytics_site_id = setting('matomo_analytics_site_id');

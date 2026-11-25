@@ -49,6 +49,18 @@ App.Http.Agenda = (function () {
         });
     }
 
+    function onlineClosures() {
+        return post('agenda/online_closures', {});
+    }
+
+    function closeOnline(startDate, endDate) {
+        return post('agenda/close_online', {start_date: startDate, end_date: endDate || ''});
+    }
+
+    function reopenOnline(closureId) {
+        return post('agenda/reopen_online', {closure_id: closureId});
+    }
+
     function day(date, providerId) {
         return post('agenda/day', {date, provider_id: providerId});
     }
@@ -127,5 +139,8 @@ App.Http.Agenda = (function () {
         uploadPhoto,
         deletePhoto,
         photoUrl,
+        onlineClosures,
+        closeOnline,
+        reopenOnline,
     };
 })();

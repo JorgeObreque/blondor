@@ -80,6 +80,7 @@ class Payments_selftest
             'test_prepare_holds_the_slot',
             'test_public_booking_requires_the_email',
             'test_latest_start_time_limits_only_online_booking',
+            'test_online_closure_hides_the_days_only_online',
             'test_prepare_rejects_archived_and_free_services',
             'test_checkout_ignores_the_amount_of_the_browser',
             'test_double_click_creates_one_attempt',
@@ -722,6 +723,65 @@ class Payments_selftest
         } finally {
             $this->CI->db->update('services', ['latest_start_time' => null], ['id' => $service_id]);
         }
+    }
+
+    protected function test_online_closure_hides_the_days_only_online(): void
+    {
+        $closures = $this->CI->online_closures_model;
+        $service = $this->CI->services_model->find($this->fixtures['services']['exact']);
+        $provider = $this->CI->providers_model->find($this->fixtures['provider_id']);
+        $first = date('Y-m-d', strtotime('+30 days'));
+        $last = date('Y-m-d', strtotime('+32 days'));
+        $after = date('Y-m-d', strtotime('+33 days'));
+        $ids = [];
+
+        try {
+            $ids[] = $closures->close($first, $last, null);
+
+            $this->equals([], $this->CI->availability->get_available_hours($first, $service, $provider), 'Primer día cerrado: sin horas online');
+            $this->equals([], $this->CI->availability->get_available_hours($last, $service, $provider), 'Último día cerrado: sin horas online');
+            $this->ok((bool) $this->CI->availability->get_available_hours($after, $service, $provider), 'El día siguiente vuelve a tener horas');
+            $this->ok(
+                (bool) $this->CI->availability->get_available_hours($first, $service, $provider, null, null, false),
+                'La agenda del equipo sigue mostrando horas ese día',
+            );
+            $this->ok(!$closures->is_closed_until_reopened(), 'Un rango futuro no cierra la página');
+
+            $failed = false;
+
+            try {
+                $this->prepare('exact', 'closed_day', [$first . ' 11:00:00', $first . ' 12:00:00']);
+            } catch (Throwable $e) {
+                $failed = true;
+            }
+
+            $this->ok($failed, 'El servidor rechaza reservar online un día cerrado');
+
+            $closures->reopen(array_pop($ids));
+            $this->ok((bool) $this->CI->availability->get_available_hours($first, $service, $provider), 'Al abrir vuelve a tener horas');
+
+            $ids[] = $closures->close(date('Y-m-d'), null, null);
+            $this->ok($closures->is_closed_until_reopened(), 'Sin fecha de término la página queda cerrada');
+            $this->equals([], $this->CI->availability->get_available_hours($after, $service, $provider), 'Sin término cierra también los días siguientes');
+
+            foreach ([[date('Y-m-d', strtotime('-1 day')), null], [$last, $first], ['2026-02-30', null]] as [$start, $end]) {
+                $rejected = false;
+
+                try {
+                    $ids[] = $closures->close($start, $end, null);
+                } catch (InvalidArgumentException $e) {
+                    $rejected = true;
+                }
+
+                $this->ok($rejected, 'Rechaza el cierre ' . $start . ' a ' . ($end ?? 'sin término'));
+            }
+        } finally {
+            foreach ($ids as $id) {
+                $closures->reopen($id);
+            }
+        }
+
+        $this->ok(!$closures->is_closed(date('Y-m-d')), 'Al terminar la agenda online queda abierta');
     }
 
     protected function test_public_booking_requires_the_email(): void

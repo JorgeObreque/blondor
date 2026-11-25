@@ -1874,3 +1874,113 @@ body:has(#agenda-page) #footer {
 .photo-viewer__nav--next {
   right: 8px;
 }
+
+/* Agenda online: abrir o cerrar ---------------------------------------------- */
+
+.agenda-online-btn {
+  position: relative;
+}
+
+.agenda-online-btn__dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--ag-warn);
+  box-shadow: 0 0 0 2px var(--ag-surface);
+}
+
+.agenda-online-btn__dot[hidden] {
+  display: none;
+}
+
+.online-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: var(--ag-ok-soft);
+  color: var(--ag-ok);
+  font-size: 14px;
+}
+
+.online-status strong {
+  font-size: 16px;
+}
+
+.online-status--closed {
+  background: var(--ag-warn-soft);
+  color: var(--ag-warn);
+}
+
+.online-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ag-muted);
+}
+
+.online-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.online-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--ag-line);
+  border-radius: 14px;
+  padding: 8px 8px 8px 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.online-item__open {
+  flex: none;
+  min-height: 40px;
+  padding: 0 16px;
+}
+
+.online-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.online-dates input:disabled {
+  opacity: 0.45;
+}
+
+.online-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.online-check input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--ag-brand);
+}
+
+.online-error {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ag-warn);
+}
+
+.online-error[hidden] {
+  display: none;
+}

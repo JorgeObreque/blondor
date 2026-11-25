@@ -41,6 +41,7 @@ class Availability
         $this->CI->load->model('unavailabilities_model');
         $this->CI->load->model('blocked_periods_model');
         $this->CI->load->model('booking_payments_model');
+        $this->CI->load->model('online_closures_model');
 
         $this->CI->load->library('ics_file');
     }
@@ -53,7 +54,8 @@ class Availability
      * @param array $provider Provider data.
      * @param int|null $exclude_appointment_id Exclude an appointment from the availability generation.
      * @param int|null $exclude_hold_id Exclude a pending payment from the availability generation.
-     * @param bool $online Online booking (applies the latest start time of the service; the staff agenda does not).
+     * @param bool $online Online booking (applies the online closures and the latest start time of the service; the
+     *                     staff agenda does not).
      *
      * @return array
      *
@@ -72,6 +74,11 @@ class Availability
         }
 
         if ($this->is_promo_closed($date, $service, $exclude_appointment_id, $exclude_hold_id)) {
+            return [];
+        }
+
+        // Blondor: the team closed the online agenda on this day (the staff agenda still books it).
+        if ($online && $this->CI->online_closures_model->is_closed($date)) {
             return [];
         }
 

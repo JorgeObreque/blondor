@@ -44,6 +44,7 @@ class Agenda extends EA_Controller
         $this->load->model('customer_records_model');
         $this->load->model('service_variants_model');
         $this->load->model('booking_payments_model');
+        $this->load->model('online_closures_model');
 
         $this->load->library('accounts');
         $this->load->library('availability');
@@ -111,6 +112,8 @@ class Agenda extends EA_Controller
             'agenda_categories' => $categories,
             'agenda_statuses' => self::STATUSES,
             'company_name' => setting('company_name'),
+            'can_close_online' => can('edit', PRIV_BLOCKED_PERIODS),
+            'online_closed_today' => $this->online_closures_model->is_closed(date('Y-m-d')),
         ]);
 
         html_vars([
@@ -190,6 +193,68 @@ class Agenda extends EA_Controller
         } catch (Throwable $e) {
             json_exception($e);
         }
+    }
+
+    /**
+     * Closures of the online agenda that are running or still to come.
+     */
+    public function online_closures(): void
+    {
+        try {
+            $this->require_permission('view', PRIV_BLOCKED_PERIODS);
+
+            json_response($this->online_closures_state());
+        } catch (Throwable $e) {
+            json_exception($e);
+        }
+    }
+
+    /**
+     * Close the online agenda between two dates, or from a date until it is opened again (no end date).
+     */
+    public function close_online(): void
+    {
+        try {
+            $this->require_permission('edit', PRIV_BLOCKED_PERIODS);
+
+            $start_date = (string) request('start_date');
+            $end_date = request('end_date') ? (string) request('end_date') : null;
+
+            $this->online_closures_model->close($start_date, $end_date, (int) session('user_id'));
+
+            json_response(
+                $this->online_closures_state() + [
+                    'booked' => $this->online_closures_model->appointments_between($start_date, $end_date),
+                ],
+            );
+        } catch (Throwable $e) {
+            json_exception($e);
+        }
+    }
+
+    /**
+     * Open the online agenda again (removes one closure).
+     */
+    public function reopen_online(): void
+    {
+        try {
+            $this->require_permission('edit', PRIV_BLOCKED_PERIODS);
+
+            $this->online_closures_model->reopen((int) request('closure_id'));
+
+            json_response($this->online_closures_state());
+        } catch (Throwable $e) {
+            json_exception($e);
+        }
+    }
+
+    private function online_closures_state(): array
+    {
+        return [
+            'closures' => $this->online_closures_model->upcoming(),
+            'closed_today' => $this->online_closures_model->is_closed(date('Y-m-d')),
+            'today' => date('Y-m-d'),
+        ];
     }
 
     /**

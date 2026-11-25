@@ -19,6 +19,12 @@
                 <a href="<?= e(site_url('backoffice_push')) ?>" class="agenda-iconbtn" aria-label="Notificaciones">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
                 </a>
+                <?php if (can('edit', PRIV_BLOCKED_PERIODS)): ?>
+                    <button type="button" id="agenda-online-open" class="agenda-iconbtn agenda-online-btn" aria-label="Agenda online: abrir o cerrar">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>
+                        <span class="agenda-online-btn__dot" hidden></span>
+                    </button>
+                <?php endif; ?>
                 <button type="button" id="agenda-clients" class="agenda-iconbtn" aria-label="Clientas">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
                 </button>
@@ -98,6 +104,10 @@
 
     <!-- Avisos (duplicado, choque, clienta existente) -->
     <section id="agenda-alert" class="agenda-sheet" role="alertdialog" aria-modal="true" aria-labelledby="alert-title"
+             hidden></section>
+
+    <!-- Abrir o cerrar la agenda online -->
+    <section id="agenda-online" class="agenda-sheet" role="dialog" aria-modal="true" aria-labelledby="online-title"
              hidden></section>
 
     <div id="agenda-backdrop" class="agenda-backdrop" hidden></div>

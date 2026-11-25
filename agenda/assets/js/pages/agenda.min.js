@@ -21,6 +21,7 @@ App.Pages.Agenda = (function () {
     const $wizardSteps = $('#wizard-steps');
     const $detail = $('#agenda-detail');
     const $alert = $('#agenda-alert');
+    const $online = $('#agenda-online');
     const $backdrop = $('#agenda-backdrop');
     const $toast = $('#agenda-toast');
     const $profile = $('#agenda-profile');
@@ -405,7 +406,7 @@ App.Pages.Agenda = (function () {
     }
 
     function topSheet() {
-        return [$alert, $detail, $record, $profile, $wizard].find(($sheet) => !$sheet.prop('hidden')) || null;
+        return [$alert, $online, $detail, $record, $profile, $wizard].find(($sheet) => !$sheet.prop('hidden')) || null;
     }
 
     /**
@@ -1183,6 +1184,145 @@ App.Pages.Agenda = (function () {
                   }
                 : null,
         });
+    }
+
+    // Online agenda (open / close) ------------------------------------------------------------------------------
+
+    function closureDate(value) {
+        const date = parseYmd(value);
+
+        return DOW_LONG[date.getDay()] + ' ' + date.getDate() + ' de ' + MONTHS[date.getMonth()];
+    }
+
+    function closureText(closure) {
+        if (!closure.end_date) {
+            return 'Desde el ' + closureDate(closure.start_date) + ', hasta que la abras';
+        }
+
+        if (closure.end_date === closure.start_date) {
+            return 'El ' + closureDate(closure.start_date);
+        }
+
+        return 'Del ' + closureDate(closure.start_date) + ' al ' + closureDate(closure.end_date);
+    }
+
+    function setOnlineDot(closedToday) {
+        $('.agenda-online-btn__dot').prop('hidden', !closedToday);
+    }
+
+    function renderOnline(state) {
+        const closures = state.closures || [];
+        const day = today();
+
+        $online.data('state', state).html(`
+            <span class="agenda-sheet__grab" aria-hidden="true"></span>
+            <h2 id="online-title">Agenda online</h2>
+            <div class="online-status ${state.closed_today ? 'online-status--closed' : ''}">
+                <strong>${state.closed_today ? 'Cerrada hoy' : 'Abierta hoy'}</strong>
+                <span>${state.closed_today ? 'Hoy las clientas no pueden reservar online.' : 'Las clientas pueden reservar en agenda.blondor.cl.'}</span>
+            </div>
+            ${
+                closures.length
+                    ? `<div class="online-list">
+                        <p class="online-label">Días cerrados</p>
+                        ${closures
+                            .map(
+                                (closure) => `
+                            <div class="online-item">
+                                <span>${esc(closureText(closure))}</span>
+                                <button type="button" class="agenda-secondary online-item__open" data-reopen="${closure.id}">Abrir</button>
+                            </div>`,
+                            )
+                            .join('')}
+                    </div>`
+                    : ''
+            }
+            <form class="wizard-form online-form" novalidate>
+                <p class="online-label">Cerrar la agenda online</p>
+                <div class="online-dates">
+                    <label class="wizard-field">
+                        <span>Desde</span>
+                        <input type="date" id="online-start" value="${day}" min="${day}" required>
+                    </label>
+                    <label class="wizard-field">
+                        <span>Hasta</span>
+                        <input type="date" id="online-end" min="${day}">
+                    </label>
+                </div>
+                <label class="online-check">
+                    <input type="checkbox" id="online-open-ended">
+                    <span>Hasta que la vuelva a abrir</span>
+                </label>
+                <p class="online-error" role="alert" hidden></p>
+                <button type="submit" class="agenda-primary">Cerrar agenda online</button>
+                <p class="wizard-hint">Esos días no se muestran horas en la reserva online. Las citas ya agendadas se mantienen y desde esta app se puede seguir agendando.</p>
+            </form>`);
+
+        setOnlineDot(state.closed_today);
+    }
+
+    function openOnline() {
+        $online.html('<span class="agenda-sheet__grab" aria-hidden="true"></span><h2 id="online-title">Agenda online</h2><p class="wizard-hint"><span class="agenda-spinner agenda-spinner--dark" aria-hidden="true"></span> Cargando…</p>');
+        openSheet($online);
+
+        App.Http.Agenda.onlineClosures()
+            .then(renderOnline)
+            .catch((error) => {
+                closeSheet($online);
+                toast(error.message, {error: true});
+            });
+    }
+
+    function submitOnline() {
+        const start = $online.find('#online-start').val();
+        const openEnded = $online.find('#online-open-ended').prop('checked');
+        const end = openEnded ? '' : $online.find('#online-end').val();
+        const $error = $online.find('.online-error');
+        let message = '';
+
+        if (!start) {
+            message = 'Elige desde qué día se cierra.';
+        } else if (!openEnded && !end) {
+            message = 'Elige hasta qué día, o marca "Hasta que la vuelva a abrir".';
+        } else if (end && end < start) {
+            message = 'La fecha "Hasta" debe ser igual o posterior a "Desde".';
+        }
+
+        $error.text(message).prop('hidden', !message);
+
+        if (message) {
+            return;
+        }
+
+        const $button = $online.find('[type="submit"]').prop('disabled', true);
+
+        App.Http.Agenda.closeOnline(start, end)
+            .then((state) => {
+                renderOnline(state);
+                const text = closureText({start_date: start, end_date: end || null});
+                toast(
+                    'Agenda online cerrada: ' + text.charAt(0).toLowerCase() + text.slice(1) +
+                        (state.booked ? '. Hay ' + state.booked + (state.booked === 1 ? ' cita agendada' : ' citas agendadas') + ' en esos días: se mantienen.' : '.'),
+                );
+            })
+            .catch((error) => {
+                $button.prop('disabled', false);
+                $error.text(error.message).prop('hidden', false);
+            });
+    }
+
+    function reopenOnline(closureId, $button) {
+        $button.prop('disabled', true);
+
+        App.Http.Agenda.reopenOnline(closureId)
+            .then((state) => {
+                renderOnline(state);
+                toast('Agenda online abierta esos días.');
+            })
+            .catch((error) => {
+                $button.prop('disabled', false);
+                toast(error.message, {error: true});
+            });
     }
 
     // Warnings --------------------------------------------------------------------------------------------------
@@ -2355,6 +2495,29 @@ App.Pages.Agenda = (function () {
         $('#agenda-add').on('click', () => openWizard());
 
         $('#agenda-clients').on('click', openClients);
+        $('#agenda-online-open').on('click', openOnline);
+
+        $online.on('submit', '.online-form', (event) => {
+            event.preventDefault();
+            submitOnline();
+        });
+
+        $online.on('change', '#online-open-ended', (event) => {
+            $online.find('#online-end').prop('disabled', event.currentTarget.checked);
+        });
+
+        $online.on('change', '#online-start', (event) => {
+            const start = event.currentTarget.value;
+            const $end = $online.find('#online-end').attr('min', start || today());
+
+            if ($end.val() && start && $end.val() < start) {
+                $end.val(start);
+            }
+        });
+
+        $online.on('click', '[data-reopen]', (event) => {
+            reopenOnline(Number($(event.currentTarget).data('reopen')), $(event.currentTarget));
+        });
 
         // Wizard.
         $('#wizard-close').on('click', closeWizard);
@@ -2653,6 +2816,7 @@ App.Pages.Agenda = (function () {
         }
 
         bindEvents();
+        setOnlineDot(Boolean(vars('online_closed_today')));
         const params = new URLSearchParams(window.location.search);
         const date = params.get('date');
         const providerId = Number(params.get('provider'));
