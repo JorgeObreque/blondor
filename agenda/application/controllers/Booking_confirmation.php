@@ -64,6 +64,10 @@ class Booking_confirmation extends EA_Controller
         $price = (float) ($appointment['price'] ?? 0) ?: (float) ($service['price'] ?? 0);
         $hair_length = $appointment['hair_length'] ?? null;
         $duration = (int) round((strtotime($appointment['end_datetime']) - strtotime($appointment['start_datetime'])) / 60);
+        // Blondor: la clienta ve el tiempo real en el salón, no el bloqueo de la agenda.
+        $client_duration = (int) ($service['client_duration'] ?? 0);
+        $estimated = $client_duration > $duration;
+        $duration = max($duration, $client_duration);
 
         // Blondor: el dinero por separado: lo pagado y el saldo que queda.
         $paid = (float) ($appointment['paid_amount'] ?? 0);
@@ -77,6 +81,7 @@ class Booking_confirmation extends EA_Controller
                 'provider' => trim($provider['first_name'] . ' ' . $provider['last_name']),
                 'start' => $appointment['start_datetime'],
                 'duration' => $duration > 0 ? $duration : (int) $service['duration'],
+                'duration_estimated' => $estimated,
                 'price' => $price,
                 // Con el largo elegido el precio es exacto.
                 'price_type' => $hair_length ? 'fixed' : $service['price_type'] ?? 'fixed',

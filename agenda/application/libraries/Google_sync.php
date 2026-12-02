@@ -436,6 +436,15 @@ class Google_sync
 
         $appointment_end_instance = new DateTime($appointment['end_datetime'], $provider_timezone_instance);
 
+        // Blondor: la clienta agenda en su calendario el tiempo real en el salón, no el bloqueo de la agenda.
+        $client_duration = (int) ($service['client_duration'] ?? 0);
+        $client_end_instance = new DateTime($appointment['start_datetime'], $provider_timezone_instance);
+        $client_end_instance->modify('+' . $client_duration . ' minutes');
+
+        if ($client_duration > 0 && $client_end_instance > $appointment_end_instance) {
+            $appointment_end_instance = $client_end_instance;
+        }
+
         $appointment_end_instance->setTimezone($utc_timezone_instance);
 
         $add = [$provider['email']];

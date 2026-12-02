@@ -71,6 +71,12 @@ class Notifications
 
             $ics_stream = $this->CI->ics_file->get_stream($appointment, $service, $provider, $customer);
 
+            // Blondor: la clienta ve el tiempo real en el salón (un color dura ~4 h aunque la agenda bloquee 1 h 30).
+            $customer_appointment = self::for_customer($appointment, $service);
+            $customer_ics_stream = $customer_appointment === $appointment
+                ? $ics_stream
+                : $this->CI->ics_file->get_stream($customer_appointment, $service, $provider, $customer);
+
             // Notify customer.
             $send_customer =
                 !empty($customer['email']) && filter_var(setting('customer_notifications'), FILTER_VALIDATE_BOOLEAN);
@@ -82,7 +88,7 @@ class Notifications
                 $message = $manage_mode ? '' : lang('thank_you_for_appointment');
 
                 $this->CI->email_messages->send_appointment_saved(
-                    $appointment,
+                    $customer_appointment,
                     $provider,
                     $service,
                     $customer,
@@ -91,7 +97,7 @@ class Notifications
                     $message,
                     $customer_link,
                     $customer['email'],
-                    $ics_stream,
+                    $customer_ics_stream,
                     $customer['timezone'],
                 );
             }
@@ -250,7 +256,7 @@ class Notifications
                 $this->CI->lang->load('translations');
 
                 $this->CI->email_messages->send_appointment_deleted(
-                    $appointment,
+                    self::for_customer($appointment, $service),
                     $provider,
                     $service,
                     $customer,
@@ -324,5 +330,25 @@ class Notifications
             config(['language' => $current_language ?? 'english']);
             $this->CI->lang->load('translations');
         }
+    }
+
+    /**
+     * Blondor: the appointment as the client sees it. When the service has a real duration longer than the time it
+     * blocks in the agenda, the end is the real (approximate) end and "client_end_estimated" is set.
+     */
+    public static function for_customer(array $appointment, array $service): array
+    {
+        $client_duration = (int) ($service['client_duration'] ?? 0);
+        $start = strtotime((string) ($appointment['start_datetime'] ?? ''));
+        $end = strtotime((string) ($appointment['end_datetime'] ?? ''));
+
+        if ($client_duration <= 0 || !$start || !$end || $start + $client_duration * 60 <= $end) {
+            return $appointment;
+        }
+
+        $appointment['end_datetime'] = date('Y-m-d H:i:s', $start + $client_duration * 60);
+        $appointment['client_end_estimated'] = true;
+
+        return $appointment;
     }
 }

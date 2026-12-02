@@ -72,7 +72,7 @@
                     <?= lang('end') ?>
                 </td>
                 <td style="padding: 3px;">
-                    <?= format_date_time($appointment['end_datetime']) ?>
+                    <?= format_date_time($appointment['end_datetime']) ?><?= !empty($appointment['client_end_estimated']) ? ' (aprox.)' : '' ?>
 
                 </td>
             </tr>

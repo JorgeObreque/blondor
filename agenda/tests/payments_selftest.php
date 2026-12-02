@@ -81,6 +81,7 @@ class Payments_selftest
             'test_public_booking_requires_the_email',
             'test_latest_start_time_limits_only_online_booking',
             'test_online_closure_hides_the_days_only_online',
+            'test_client_duration_does_not_change_availability',
             'test_prepare_rejects_archived_and_free_services',
             'test_checkout_ignores_the_amount_of_the_browser',
             'test_double_click_creates_one_attempt',
@@ -722,6 +723,56 @@ class Payments_selftest
             $this->ok($failed, 'El servidor rechaza reservar online después de la última hora');
         } finally {
             $this->CI->db->update('services', ['latest_start_time' => null], ['id' => $service_id]);
+        }
+    }
+
+    protected function test_client_duration_does_not_change_availability(): void
+    {
+        $service_id = $this->fixtures['services']['exact'];
+        $provider = $this->CI->providers_model->find($this->fixtures['provider_id']);
+        $date = date('Y-m-d', strtotime('+21 days'));
+        $this->CI->load->model('service_catalog_model');
+        $before = $this->CI->availability->get_available_hours($date, $this->CI->services_model->find($service_id), $provider);
+        $block = (int) $this->CI->services_model->find($service_id)['duration'];
+
+        try {
+            $saved = $this->CI->service_catalog_model->save_changes(
+                [['id' => $service_id, 'client_duration' => 240]],
+                $this->fixtures['provider_id'],
+            );
+
+            $this->equals(240, $saved[0]['service']['client_duration'] ?? null, 'El catálogo guarda la duración real');
+
+            $service = $this->CI->services_model->find($service_id);
+            $after = $this->CI->availability->get_available_hours($date, $service, $provider);
+
+            $this->equals($before, $after, 'La duración real no cambia las horas disponibles');
+            $this->equals($block, (int) $service['duration'], 'La agenda sigue bloqueando la duración normal');
+
+            $appointment = [
+                'start_datetime' => $date . ' 10:00:00',
+                'end_datetime' => date('Y-m-d H:i:s', strtotime($date . ' 10:00:00') + $block * 60),
+            ];
+            $this->CI->load->library('notifications');
+            $client = Notifications::for_customer($appointment, $service);
+
+            $this->equals($date . ' 14:00:00', $client['end_datetime'], 'La clienta ve el término real (4 h)');
+            $this->ok(!empty($client['client_end_estimated']), 'El término real se marca como aproximado');
+
+            $failed = false;
+
+            try {
+                $this->CI->service_catalog_model->save_changes(
+                    [['id' => $service_id, 'client_duration' => max(5, $block - 5)]],
+                    $this->fixtures['provider_id'],
+                );
+            } catch (Throwable $e) {
+                $failed = true;
+            }
+
+            $this->ok($failed, 'La duración real no puede ser menor que la de la agenda');
+        } finally {
+            $this->CI->db->update('services', ['client_duration' => null], ['id' => $service_id]);
         }
     }
 

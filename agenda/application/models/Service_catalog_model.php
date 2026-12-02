@@ -96,159 +96,173 @@ class Service_catalog_model extends EA_Model
 
         $this->db->trans_start();
 
-        foreach ($changes as $change) {
-            $service = $this->db->get_where('services', ['id' => (int) ($change['id'] ?? 0)])->row_array();
+        // A rejected change undoes the whole batch and leaves no transaction open.
+        try {
+            foreach ($changes as $change) {
+                $service = $this->db->get_where('services', ['id' => (int) ($change['id'] ?? 0)])->row_array();
 
-            if (!$service) {
-                throw new InvalidArgumentException('El servicio no existe: ' . ($change['id'] ?? ''));
-            }
-
-            $update = [];
-            $previous_variants = $this->service_variants_model->of_service((int) $service['id']);
-            $variant_changes = [];
-
-            // Blondor: a promotion has a single price, never one per hair length. Checked before anything is written.
-            $promo_after = array_key_exists('is_promo', $change)
-                ? filter_var($change['is_promo'], FILTER_VALIDATE_BOOLEAN)
-                : !empty($service['is_promo']);
-            $variants_after = array_key_exists('variants', $change)
-                ? count(is_array($change['variants']) ? $change['variants'] : [])
-                : count($previous_variants);
-
-            if ($promo_after && $variants_after) {
-                throw new InvalidArgumentException('Una promoción tiene un solo precio: quita los diferentes largos.');
-            }
-
-            if ($promo_after) {
-                $change['price_type'] = 'fixed';
-            }
-
-            if (array_key_exists('variants', $change)) {
-                $variants = is_array($change['variants']) ? $change['variants'] : [];
-                $variant_changes = $this->service_variants_model->replace((int) $service['id'], $variants);
-
-                // El precio del servicio queda en el del largo más corto, para lo que aún no conoce los largos.
-                if ($variants) {
-                    $first = $this->service_variants_model->of_service((int) $service['id'])[0];
-                    $change['price'] = $first['price'];
-                    $change['price_type'] = 'from';
-                }
-            }
-
-            if (array_key_exists('price', $change)) {
-                $price = $this->valid_price($change['price']);
-
-                if ($price !== (float) $service['price']) {
-                    $update['price'] = $price;
-                }
-            }
-
-            if (array_key_exists('price_type', $change)) {
-                if (!in_array($change['price_type'], self::PRICE_TYPES, true)) {
-                    throw new InvalidArgumentException('Tipo de precio no válido.');
+                if (!$service) {
+                    throw new InvalidArgumentException('El servicio no existe: ' . ($change['id'] ?? ''));
                 }
 
-                $update['price_type'] = $change['price_type'];
-            }
+                $update = [];
+                $previous_variants = $this->service_variants_model->of_service((int) $service['id']);
+                $variant_changes = [];
 
-            if (array_key_exists('duration', $change)) {
-                $duration = (int) $change['duration'];
+                // Blondor: a promotion has a single price, never one per hair length. Checked before anything is written.
+                $promo_after = array_key_exists('is_promo', $change)
+                    ? filter_var($change['is_promo'], FILTER_VALIDATE_BOOLEAN)
+                    : !empty($service['is_promo']);
+                $variants_after = array_key_exists('variants', $change)
+                    ? count(is_array($change['variants']) ? $change['variants'] : [])
+                    : count($previous_variants);
 
-                if ($duration < EVENT_MINIMUM_DURATION || $duration > 600) {
-                    throw new InvalidArgumentException('La duración debe estar entre ' . EVENT_MINIMUM_DURATION . ' y 600 minutos.');
+                if ($promo_after && $variants_after) {
+                    throw new InvalidArgumentException('Una promoción tiene un solo precio: quita los diferentes largos.');
                 }
 
-                $update['duration'] = $duration;
-            }
-
-            if (array_key_exists('category_id', $change)) {
-                $category_id = $change['category_id'] ? (int) $change['category_id'] : null;
-
-                if ($category_id && !in_array($category_id, $category_ids, true)) {
-                    throw new InvalidArgumentException('La categoría no existe.');
+                if ($promo_after) {
+                    $change['price_type'] = 'fixed';
                 }
 
-                $update['id_service_categories'] = $category_id;
+                if (array_key_exists('variants', $change)) {
+                    $variants = is_array($change['variants']) ? $change['variants'] : [];
+                    $variant_changes = $this->service_variants_model->replace((int) $service['id'], $variants);
+
+                    // El precio del servicio queda en el del largo más corto, para lo que aún no conoce los largos.
+                    if ($variants) {
+                        $first = $this->service_variants_model->of_service((int) $service['id'])[0];
+                        $change['price'] = $first['price'];
+                        $change['price_type'] = 'from';
+                    }
+                }
+
+                if (array_key_exists('price', $change)) {
+                    $price = $this->valid_price($change['price']);
+
+                    if ($price !== (float) $service['price']) {
+                        $update['price'] = $price;
+                    }
+                }
+
+                if (array_key_exists('price_type', $change)) {
+                    if (!in_array($change['price_type'], self::PRICE_TYPES, true)) {
+                        throw new InvalidArgumentException('Tipo de precio no válido.');
+                    }
+
+                    $update['price_type'] = $change['price_type'];
+                }
+
+                if (array_key_exists('duration', $change)) {
+                    $duration = (int) $change['duration'];
+
+                    if ($duration < EVENT_MINIMUM_DURATION || $duration > 600) {
+                        throw new InvalidArgumentException('La duración debe estar entre ' . EVENT_MINIMUM_DURATION . ' y 600 minutos.');
+                    }
+
+                    $update['duration'] = $duration;
+                }
+
+                if (array_key_exists('category_id', $change)) {
+                    $category_id = $change['category_id'] ? (int) $change['category_id'] : null;
+
+                    if ($category_id && !in_array($category_id, $category_ids, true)) {
+                        throw new InvalidArgumentException('La categoría no existe.');
+                    }
+
+                    $update['id_service_categories'] = $category_id;
+                }
+
+                if (array_key_exists('is_archived', $change)) {
+                    $update['is_archived'] = filter_var($change['is_archived'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+                }
+
+                if (array_key_exists('is_promo', $change)) {
+                    $update['is_promo'] = filter_var($change['is_promo'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+                }
+
+                if (array_key_exists('promo_weekdays', $change)) {
+                    $update['promo_weekdays'] = $this->valid_weekdays($change['promo_weekdays']);
+                }
+
+                if (array_key_exists('promo_daily_quota', $change)) {
+                    $update['promo_daily_quota'] = $this->valid_quota($change['promo_daily_quota']);
+                }
+
+                if (array_key_exists('promo_regular_service_id', $change)) {
+                    $update['promo_regular_service_id'] = $this->valid_regular_service(
+                        $change['promo_regular_service_id'],
+                        (int) $service['id'],
+                    );
+                }
+
+                if (array_key_exists('latest_start_time', $change)) {
+                    $update['latest_start_time'] = $this->valid_latest_start_time($change['latest_start_time']);
+                }
+
+                if (array_key_exists('client_duration', $change)) {
+                    $update['client_duration'] = $this->valid_client_duration(
+                        $change['client_duration'],
+                        (int) ($update['duration'] ?? $service['duration']),
+                    );
+                }
+
+                if ($update) {
+                    $update['update_datetime'] = $now;
+                    $this->db->update('services', $update, ['id' => $service['id']]);
+                }
+
+                if (isset($update['price'])) {
+                    $this->db->insert('service_price_log', [
+                        'id_services' => $service['id'],
+                        'old_price' => $service['price'],
+                        'new_price' => $update['price'],
+                        'id_users_author' => $author_id,
+                        'create_datetime' => $now,
+                    ]);
+
+                    // Las citas que vienen se cobran al precio nuevo; las pasadas conservan el suyo.
+                    // Blondor: una cita pagada conserva el precio con el que se pagó.
+                    $this->db
+                        ->where('id_services', $service['id'])
+                        ->where('is_unavailability', false)
+                        ->where('start_datetime >=', $now)
+                        ->where('hair_length IS NULL', null, false)
+                        ->where($this->unpaid_where(), null, false)
+                        ->update('appointments', ['price' => $update['price'] > 0 ? $update['price'] : null]);
+                }
+
+                foreach ($variant_changes as $variant_change) {
+                    $this->db->insert('service_price_log', [
+                        'id_services' => $service['id'],
+                        'hair_length' => $variant_change['hair_length'],
+                        'old_price' => $variant_change['old_price'],
+                        'new_price' => $variant_change['new_price'],
+                        'id_users_author' => $author_id,
+                        'create_datetime' => $now,
+                    ]);
+
+                    $this->db
+                        ->where('id_services', $service['id'])
+                        ->where('hair_length', $variant_change['hair_length'])
+                        ->where('is_unavailability', false)
+                        ->where('start_datetime >=', $now)
+                        ->where($this->unpaid_where(), null, false)
+                        ->update('appointments', ['price' => $variant_change['new_price']]);
+                }
+
+                $saved[] = [
+                    'service' => $this->card(
+                        $this->db->get_where('services', ['id' => $service['id']])->row_array(),
+                        $this->service_variants_model->of_service((int) $service['id']),
+                    ),
+                    'previous' => $this->card($service, $previous_variants),
+                ];
             }
+        } catch (Throwable $e) {
+            $this->db->trans_rollback();
 
-            if (array_key_exists('is_archived', $change)) {
-                $update['is_archived'] = filter_var($change['is_archived'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
-            }
-
-            if (array_key_exists('is_promo', $change)) {
-                $update['is_promo'] = filter_var($change['is_promo'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
-            }
-
-            if (array_key_exists('promo_weekdays', $change)) {
-                $update['promo_weekdays'] = $this->valid_weekdays($change['promo_weekdays']);
-            }
-
-            if (array_key_exists('promo_daily_quota', $change)) {
-                $update['promo_daily_quota'] = $this->valid_quota($change['promo_daily_quota']);
-            }
-
-            if (array_key_exists('promo_regular_service_id', $change)) {
-                $update['promo_regular_service_id'] = $this->valid_regular_service(
-                    $change['promo_regular_service_id'],
-                    (int) $service['id'],
-                );
-            }
-
-            if (array_key_exists('latest_start_time', $change)) {
-                $update['latest_start_time'] = $this->valid_latest_start_time($change['latest_start_time']);
-            }
-
-            if ($update) {
-                $update['update_datetime'] = $now;
-                $this->db->update('services', $update, ['id' => $service['id']]);
-            }
-
-            if (isset($update['price'])) {
-                $this->db->insert('service_price_log', [
-                    'id_services' => $service['id'],
-                    'old_price' => $service['price'],
-                    'new_price' => $update['price'],
-                    'id_users_author' => $author_id,
-                    'create_datetime' => $now,
-                ]);
-
-                // Las citas que vienen se cobran al precio nuevo; las pasadas conservan el suyo.
-                // Blondor: una cita pagada conserva el precio con el que se pagó.
-                $this->db
-                    ->where('id_services', $service['id'])
-                    ->where('is_unavailability', false)
-                    ->where('start_datetime >=', $now)
-                    ->where('hair_length IS NULL', null, false)
-                    ->where($this->unpaid_where(), null, false)
-                    ->update('appointments', ['price' => $update['price'] > 0 ? $update['price'] : null]);
-            }
-
-            foreach ($variant_changes as $variant_change) {
-                $this->db->insert('service_price_log', [
-                    'id_services' => $service['id'],
-                    'hair_length' => $variant_change['hair_length'],
-                    'old_price' => $variant_change['old_price'],
-                    'new_price' => $variant_change['new_price'],
-                    'id_users_author' => $author_id,
-                    'create_datetime' => $now,
-                ]);
-
-                $this->db
-                    ->where('id_services', $service['id'])
-                    ->where('hair_length', $variant_change['hair_length'])
-                    ->where('is_unavailability', false)
-                    ->where('start_datetime >=', $now)
-                    ->where($this->unpaid_where(), null, false)
-                    ->update('appointments', ['price' => $variant_change['new_price']]);
-            }
-
-            $saved[] = [
-                'service' => $this->card(
-                    $this->db->get_where('services', ['id' => $service['id']])->row_array(),
-                    $this->service_variants_model->of_service((int) $service['id']),
-                ),
-                'previous' => $this->card($service, $previous_variants),
-            ];
+            throw $e;
         }
 
         $this->db->trans_complete();
@@ -343,6 +357,27 @@ class Service_catalog_model extends EA_Model
     }
 
     /**
+     * The minutes the client really spends at the salon (shown to her), or null when it is the same as the duration
+     * that blocks the agenda.
+     */
+    private function valid_client_duration($value, int $duration): ?int
+    {
+        if ($value === '' || $value === null || $value === false || $value === '0' || $value === 0) {
+            return null;
+        }
+
+        if (!is_numeric($value) || (int) $value != $value || (int) $value > 720) {
+            throw new InvalidArgumentException('La duración real para la clienta no es válida (máximo 720 minutos).');
+        }
+
+        if ((int) $value < $duration) {
+            throw new InvalidArgumentException('La duración real para la clienta no puede ser menor que la duración en la agenda.');
+        }
+
+        return (int) $value === $duration ? null : (int) $value;
+    }
+
+    /**
      * The regular service a promo discounts (its price is shown struck through), or null for none.
      */
     private function valid_regular_service($value, int $promo_id): ?int
@@ -370,6 +405,7 @@ class Service_catalog_model extends EA_Model
             'price' => (float) $service['price'],
             'price_type' => $service['price_type'] ?? 'fixed',
             'duration' => (int) $service['duration'],
+            'client_duration' => !empty($service['client_duration']) ? (int) $service['client_duration'] : null,
             'category_id' => $service['id_service_categories'] ? (int) $service['id_service_categories'] : null,
             'is_archived' => (bool) ($service['is_archived'] ?? false),
             'is_promo' => (bool) ($service['is_promo'] ?? false),

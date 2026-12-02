@@ -206,6 +206,8 @@ App.Pages.Booking = (function () {
             ...service,
             id: Number(service.id),
             duration: Number(service.duration) || 30,
+            // Blondor: el tiempo real en el salón (un color dura ~4 h aunque la agenda bloquee 1 h 30).
+            client_duration: Number(service.client_duration) || null,
             price: Number(service.price) || 0,
             variants: (service.variants || []).map((variant) => ({
                 ...variant,
@@ -286,6 +288,18 @@ App.Pages.Booking = (function () {
         const minutes = total % 60;
 
         return hours + ' h' + (minutes ? ' ' + minutes + ' min' : '');
+    }
+
+    /**
+     * The time the client really spends at the salon: the service's real duration when it has one ("aprox. 4 h"),
+     * otherwise the booked duration. The booked duration keeps blocking the agenda.
+     */
+    function clientDurationText(item, minutes = item.duration) {
+        if (item.client_duration) {
+            return 'aprox. ' + durationText(Math.max(item.client_duration, minutes));
+        }
+
+        return durationText(minutes);
     }
 
     function timeText(hhmm) {
@@ -554,7 +568,7 @@ App.Pages.Booking = (function () {
                 <button type="button" class="bk-svc ${item.id === state.serviceId ? 'is-selected' : ''}" data-service="${item.id}">
                     <span class="bk-svc__text">
                         <span class="bk-svc__name">${esc(displayName(item))}</span>
-                        <span class="bk-svc__meta">${esc(durationText(item.duration))}</span>
+                        <span class="bk-svc__meta">${esc(clientDurationText(item))}</span>
                         ${description ? `<span class="bk-svc__desc">${esc(description)}</span>` : ''}
                     </span>
                     <span class="bk-svc__price">${price ? esc(price) : '<small>Precio a confirmar</small>'}</span>
@@ -568,7 +582,9 @@ App.Pages.Booking = (function () {
      */
     function variantRow(item, description) {
         const durations = [...new Set(item.variants.map((variant) => variant.duration || item.duration))];
-        const meta = durations.length > 1
+        const meta = item.client_duration
+            ? clientDurationText(item, Math.max(...durations))
+            : durations.length > 1
             ? durationText(Math.min(...durations)) + ' a ' + durationText(Math.max(...durations))
             : durationText(durations[0]);
 
@@ -791,7 +807,7 @@ App.Pages.Booking = (function () {
                             <span class="bk-length__name">${esc(length.label)}</span>
                             <span class="bk-length__hint">${esc(length.hint)}</span>
                             <strong class="bk-length__price">${esc(money(variant.price))}</strong>
-                            <span class="bk-length__time">${esc(durationText(minutes))}</span>
+                            <span class="bk-length__time">${esc(clientDurationText(item, minutes))}</span>
                         </button>`;
                 })
                 .join(''),
@@ -852,7 +868,7 @@ App.Pages.Booking = (function () {
             .find('.bk-picked__text')
             .html(
                 `<strong>${esc(bookedName())}</strong>
-                 <span>${esc([durationText(item.duration), price].filter(Boolean).join(' · '))}</span>`,
+                 <span>${esc([clientDurationText(item), price].filter(Boolean).join(' · '))}</span>`,
             );
 
         renderPromo();
@@ -1109,7 +1125,7 @@ App.Pages.Booking = (function () {
             <p class="bk-summary__service">${esc(bookedName())}</p>
             <p class="bk-summary__when">${esc(capitalize(dateLong(state.date)))}, ${esc(timeText(state.time))}</p>
             <ul class="bk-summary__facts">
-                <li>${esc(durationText(item.duration))}</li>
+                <li>${esc(clientDurationText(item))}</li>
                 ${price ? `<li>${esc(price)}${promoOffer(item) ? ' precio promo' : ''}</li>` : ''}
                 ${promoSaving() ? `<li class="bk-summary__promo">${esc(promoSaving())}</li>` : ''}
                 ${choseProvider ? `<li>Con ${esc(providerName(state.providerId))}</li>` : ''}

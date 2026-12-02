@@ -455,7 +455,7 @@ App.Pages.ServicePrices = (function () {
                     <span class="prices-row__text">
                         <span class="prices-row__title">${esc(state.filter === 'all' && !state.keyword ? variantName(item) : capitalize(item.name.trim()))}</span>
                         <span class="prices-row__sub">
-                            ${esc(usageText(item))} · ${duration(item.duration)}${item.variants.length ? ' · ' + item.variants.length + ' largos' : ''}${item.is_promo ? ' · ' + esc(promoText(item)) : ''}${item.latest_start_time ? ' · online hasta ' + esc(item.latest_start_time) : ''}
+                            ${esc(usageText(item))} · ${duration(item.duration)}${item.variants.length ? ' · ' + item.variants.length + ' largos' : ''}${item.is_promo ? ' · ' + esc(promoText(item)) : ''}${item.client_duration ? ' · real ' + duration(item.client_duration) : ''}${item.latest_start_time ? ' · online hasta ' + esc(item.latest_start_time) : ''}
                             ${warn ? `<span class="prices-row__warn">· ${esc(warn)}</span>` : ''}
                         </span>
                     </span>
@@ -749,6 +749,14 @@ App.Pages.ServicePrices = (function () {
                 </div>
 
                 <label class="wizard-field">
+                    <span>Duración real para la clienta (min)</span>
+                    <input type="number" id="edit-client-duration" class="prices-chip prices-chip--input" min="5" max="720"
+                           step="5" inputmode="numeric" placeholder="igual" aria-label="Duración real para la clienta en minutos"
+                           value="${item.client_duration || ''}">
+                    <small class="prices-promo__hint">Lo que ve la clienta al reservar y en la confirmación (por ejemplo 240 en un color que dura 4 h). La agenda sigue bloqueando solo la duración de arriba. Vacío = la misma duración.</small>
+                </label>
+
+                <label class="wizard-field">
                     <span>Categoría</span>
                     <select id="edit-category" class="prices-select">
                         <option value="">Sin categoría</option>
@@ -890,6 +898,12 @@ App.Pages.ServicePrices = (function () {
 
         if (archived !== item.is_archived) {
             change.is_archived = archived;
+        }
+
+        const clientDuration = Number($edit.find('#edit-client-duration').val()) || null;
+
+        if (clientDuration !== (item.client_duration || null)) {
+            change.client_duration = clientDuration || '';
         }
 
         const latest = ($edit.find('#edit-latest-start').val() || '').slice(0, 5) || null;
