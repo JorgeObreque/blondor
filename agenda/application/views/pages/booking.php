@@ -101,6 +101,9 @@ $manage_mode = vars('manage_mode');
                 <span class="bk-picked__change">Cambiar</span>
             </button>
 
+            <!-- Blondor: los servicios de la visita y «Agregar otro servicio» (10% dcto. en los que no son promoción). -->
+            <div class="bk-visit" id="bk-visit" hidden><!-- JS --></div>
+
             <div class="bk-providers" id="bk-lengths" hidden>
                 <p class="bk-label">Tu largo</p>
                 <div class="bk-chips bk-chips--scroll" id="bk-length-chips" role="radiogroup" aria-label="Largo del pelo"></div>
@@ -230,6 +233,23 @@ $manage_mode = vars('manage_mode');
         <div class="bk-lengths" id="bk-length-options" role="radiogroup" aria-labelledby="bk-length-title"></div>
     </div>
 
+    <div class="bk-sheet bk-sheet--add" id="bk-add-sheet" role="dialog" aria-modal="true" aria-labelledby="bk-add-title" hidden>
+        <div class="bk-sheet__head">
+            <div>
+                <p class="bk-sheet__eyebrow" id="bk-add-eyebrow"><!-- JS: el % dcto. --></p>
+                <h2 id="bk-add-title">Agregar otro servicio</h2>
+            </div>
+            <button type="button" class="bk-iconbtn bk-iconbtn--plain" id="bk-add-close" aria-label="Cerrar">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </div>
+        <label class="bk-search" for="bk-add-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <input id="bk-add-search" type="search" placeholder="Buscar: botox, brushing, manicure…" autocomplete="off">
+        </label>
+        <div class="bk-add__list" id="bk-add-list"><!-- JS --></div>
+    </div>
+
     <?php if ($manage_mode): ?>
         <form id="cancel-appointment-form" method="post"
               action="<?= site_url('booking_cancellation/of/' . $appointment['hash']) ?>">
@@ -259,6 +279,7 @@ $manage_mode = vars('manage_mode');
 <?php section('scripts'); ?>
 
 <script src="<?= asset_url('assets/js/utils/hair_length.js') ?>"></script>
+<script src="<?= asset_url('assets/js/utils/visit_pricing.js') ?>"></script>
 <script src="<?= asset_url('assets/js/http/booking_http_client.js') ?>"></script>
 <script src="<?= asset_url('assets/js/pages/booking.js') ?>"></script>
 

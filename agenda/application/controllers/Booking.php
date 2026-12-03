@@ -79,6 +79,7 @@ class Booking extends EA_Controller
         $this->load->library('synchronization');
         $this->load->library('notifications');
         $this->load->library('availability');
+        $this->load->library('visit_services');
         $this->load->library('webhooks_client');
     }
 
@@ -294,6 +295,13 @@ class Booking extends EA_Controller
             'customer_token' => $customer_token,
             'manage_token' => $manage_token,
             'require_captcha' => (bool) setting('require_captcha'),
+            // Blondor: visits with several services (the services of the appointment being changed, in order).
+            'multi_service_online' => $this->visit_services->online_enabled(),
+            'multi_service_discount_percent' => $this->visit_services->percent(),
+            'appointment_services' => $appointment
+                ? array_map(fn($line) => (int) $line['id_services'], $this->visit_services->lines_of($appointment))
+                : [],
+            'appointment_is_paid' => $appointment ? $this->appointments_model->is_paid($appointment) : false,
         ]);
 
         html_vars([
@@ -433,7 +441,7 @@ class Booking extends EA_Controller
             // If the user has selected the "any-provider" option then we will need to search for an available provider
             // that will provide the requested service.
 
-            $service = $this->booked_service($service_id, request('hair_length'));
+            [$service, $service_ids] = $this->booked_visit($service_id, request('services'), request('hair_length'));
 
             if ($provider_id === ANY_PROVIDER) {
                 $providers = $this->providers_model->get();
@@ -441,7 +449,8 @@ class Booking extends EA_Controller
                 $available_hours = [];
 
                 foreach ($providers as $provider) {
-                    if (!in_array($service_id, $provider['services'])) {
+                    // Blondor: the professional has to do every service of the visit.
+                    if (array_diff($service_ids, array_map('intval', $provider['services']))) {
                         continue;
                     }
 
@@ -504,13 +513,18 @@ class Booking extends EA_Controller
             $number_of_days_in_month = (int) $selected_date->format('t');
             $unavailable_dates = [];
 
-            $provider_ids =
-                $provider_id === ANY_PROVIDER ? $this->search_providers_by_service($service_id) : [$provider_id];
+            // Get the service record (with the duration of the chosen hair length, or of the whole visit).
+            [$service, $service_ids] = $this->booked_visit($service_id, request('services'), request('hair_length'));
+
+            if ($provider_id !== ANY_PROVIDER) {
+                $provider_ids = [$provider_id];
+            } elseif (count($service_ids) > 1) {
+                $provider_ids = $this->visit_services->providers_for($service_ids, true);
+            } else {
+                $provider_ids = $this->search_providers_by_service($service_id);
+            }
 
             $exclude_appointment_id = $manage_mode ? $appointment_id : null;
-
-            // Get the service record (with the duration of the chosen hair length).
-            $service = $this->booked_service($service_id, request('hair_length'));
 
             for ($i = 1; $i <= $number_of_days_in_month; $i++) {
                 $current_date = new DateTime($selected_date->format('Y-m') . '-' . $i);
@@ -568,6 +582,29 @@ class Booking extends EA_Controller
     protected function booked_service($service_id, ?string $hair_length): array
     {
         return $this->service_variants_model->apply($this->services_model->find((int) $service_id), $hair_length ?: null);
+    }
+
+    /**
+     * Blondor: the service the availability checks for the services the client chose. One service: the service as it
+     * is booked (exactly as before). Several ("services=62,25", the first is the main one): the whole visit, with the
+     * total duration and the rules of every service.
+     *
+     * @return array [service, service_ids]
+     */
+    protected function booked_visit($service_id, $services, ?string $hair_length): array
+    {
+        $service_ids = $this->visit_services->requested_ids([
+            'id_services' => (int) $service_id,
+            'services' => $services,
+        ]);
+
+        if (count($service_ids) < 2 || !$this->visit_services->online_enabled()) {
+            return [$this->booked_service($service_id, $hair_length), [(int) $service_id]];
+        }
+
+        $quote = $this->visit_services->resolve($service_ids, $hair_length ?: null, true);
+
+        return [$this->visit_services->availability_service($quote), $service_ids];
     }
 
     /**

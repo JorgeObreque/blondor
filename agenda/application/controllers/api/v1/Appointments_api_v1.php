@@ -35,6 +35,7 @@ class Appointments_api_v1 extends EA_Controller
         $this->load->library('synchronization');
         $this->load->library('notifications');
         $this->load->library('slot_lock');
+        $this->load->library('visit_services');
 
         $this->api->auth();
 
@@ -289,7 +290,7 @@ class Appointments_api_v1 extends EA_Controller
     {
         $manage_mode = $action === 'update';
 
-        $service = $this->services_model->find($appointment['id_services'], true);
+        $service = $this->visit_services->display_service($appointment);
 
         $provider = $this->providers_model->find($appointment['id_users_provider'], true);
 
@@ -374,7 +375,7 @@ class Appointments_api_v1 extends EA_Controller
             // Blondor: una cita con pago no se borra (el dinero quedaría sin registro): se cancela.
             $this->appointments_model->assert_can_be_deleted($id);
 
-            $service = $this->services_model->find($deleted_appointment['id_services'], true);
+            $service = $this->visit_services->display_service($deleted_appointment);
 
             $provider = $this->providers_model->find($deleted_appointment['id_users_provider'], true);
 

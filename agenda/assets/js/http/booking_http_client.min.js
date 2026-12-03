@@ -42,9 +42,16 @@ App.Http.Booking = (function () {
     }
 
     /**
+     * Blondor: the services of a visit ("62,25", the main one first). Nothing for a single service, as before.
+     */
+    function visitServices(params) {
+        return Array.isArray(params.services) && params.services.length > 1 ? {services: params.services.join(',')} : {};
+    }
+
+    /**
      * Free start times ("HH:mm", provider timezone) of a day.
      *
-     * @param {Object} params {serviceId, hairLength, providerId, date (Y-m-d), duration, appointmentId}
+     * @param {Object} params {serviceId, services, hairLength, providerId, date (Y-m-d), duration, appointmentId}
      *
      * @return {Promise<Array>}
      */
@@ -55,6 +62,7 @@ App.Http.Booking = (function () {
             data: {
                 csrf_token: vars('csrf_token'),
                 service_id: params.serviceId,
+                ...visitServices(params),
                 hair_length: params.hairLength || '',
                 provider_id: params.providerId,
                 selected_date: params.date,
@@ -68,7 +76,7 @@ App.Http.Booking = (function () {
     /**
      * Days without any free time in the month of the given date.
      *
-     * @param {Object} params {serviceId, hairLength, providerId, date (Y-m-d), appointmentId}
+     * @param {Object} params {serviceId, services, hairLength, providerId, date (Y-m-d), appointmentId}
      *
      * @return {Promise<Array>} Y-m-d dates; every day of the month when the month is full.
      */
@@ -80,6 +88,7 @@ App.Http.Booking = (function () {
                 csrf_token: vars('csrf_token'),
                 provider_id: params.providerId,
                 service_id: params.serviceId,
+                ...visitServices(params),
                 hair_length: params.hairLength || '',
                 selected_date: params.date,
                 manage_mode: Number(Boolean(params.appointmentId)),

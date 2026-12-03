@@ -65,18 +65,30 @@ class Appointments_model extends EA_Model
      *
      * @throws InvalidArgumentException
      */
-    public function save(array $appointment, ?int $payment_hold_id = null): int
-    {
+    /**
+     * @param array|null $lines Blondor: the services of the visit, as Visit_pricing::quote() returns them. Two or more
+     *                          are stored (and the appointment keeps the price given); one or none removes the stored
+     *                          ones. NULL keeps them as they are (callers that only know one service).
+     * @param bool $explicit_paid_change Blondor: the staff changes the services of a paid visit on purpose: what was
+     *                                   paid stays, the total and the balance are the ones given.
+     */
+    public function save(
+        array $appointment,
+        ?int $payment_hold_id = null,
+        ?array $lines = null,
+        bool $explicit_paid_change = false,
+    ): int {
         $this->validate($appointment);
         $ci = &get_instance();
         $ci->load->library('slot_lock');
         $ci->load->model('booking_payments_model');
+        $ci->load->model('appointment_services_model');
 
         return $ci->slot_lock->locked_interval(
             [(int) $appointment['id_users_provider']],
             $appointment['start_datetime'],
             $appointment['end_datetime'],
-            function () use ($appointment, $payment_hold_id, $ci) {
+            function () use ($appointment, $payment_hold_id, $lines, $explicit_paid_change, $ci) {
                 if (($appointment['status'] ?? '') !== 'Cancelado' && $ci->booking_payments_model->holds_overlapping(
                     (int) $appointment['id_users_provider'], $appointment['start_datetime'],
                     $appointment['end_datetime'], $payment_hold_id,
@@ -84,17 +96,51 @@ class Appointments_model extends EA_Model
                     throw new RuntimeException('Ese horario está apartado por una clienta que está pagando.');
                 }
                 $current = null;
+                $stored = [];
                 if (!empty($appointment['id'])) {
                     $current = $this->find((int) $appointment['id']);
+                    $stored = $ci->appointment_services_model->of_appointment((int) $appointment['id']);
                     if ($this->is_paid($current)) {
-                        if ((int) $appointment['id_services'] !== (int) $current['id_services']
-                            || ($appointment['hair_length'] ?? $current['hair_length']) !== $current['hair_length']) {
-                            throw new RuntimeException('Cambiar el servicio de una cita pagada requiere gestión explícita.');
+                        if ($explicit_paid_change) {
+                            // The money that already came in stays exactly as it is.
+                            foreach (['paid_amount', 'payment_mode', 'id_booking_holds'] as $field) {
+                                $appointment[$field] = $current[$field];
+                            }
+                        } else {
+                            $changed_services = $lines !== null && $this->line_ids($lines) !== (
+                                $stored ? $this->line_ids($stored) : [(int) $current['id_services']]
+                            );
+                            if ((int) $appointment['id_services'] !== (int) $current['id_services']
+                                || ($appointment['hair_length'] ?? $current['hair_length']) !== $current['hair_length']
+                                || $changed_services) {
+                                throw new RuntimeException('Cambiar el servicio de una cita pagada requiere gestión explícita.');
+                            }
+                            foreach (['price', 'total_amount', 'paid_amount', 'amount_due', 'payment_status',
+                                'payment_mode', 'id_booking_holds'] as $field) {
+                                $appointment[$field] = $current[$field];
+                            }
+                            // Its services stay too.
+                            $lines = null;
                         }
-                        foreach (['price', 'total_amount', 'paid_amount', 'amount_due', 'payment_status',
-                            'payment_mode', 'id_booking_holds'] as $field) {
-                            $appointment[$field] = $current[$field];
-                        }
+                    }
+                }
+                if ($lines === null && $stored && $current) {
+                    if ((int) $appointment['id_services'] !== (int) $current['id_services']) {
+                        // Another service from a screen that knows one service: the visit becomes that service.
+                        $lines = [];
+                    } elseif (array_key_exists('hair_length', $appointment)
+                        && ($appointment['hair_length'] ?: null) !== $current['hair_length']
+                        && !$this->is_paid($current)) {
+                        // Another length: the visit is priced again with the same services.
+                        $ci->load->library('visit_services');
+                        $quote = $ci->visit_services->resolve(
+                            $this->line_ids($stored),
+                            $appointment['hair_length'] ?: null,
+                            false,
+                        );
+                        $lines = $quote['lines'];
+                        $appointment['hair_length'] = $quote['hair_length'];
+                        $appointment['price'] = (float) $quote['total'];
                     }
                 }
                 if ($this->db->field_exists('reminder_schedule_changed_at_utc', 'appointments')) {
@@ -103,12 +149,29 @@ class Appointments_model extends EA_Model
                     $appointment['reminder_schedule_changed_at_utc'] = $changed
                         ? gmdate('Y-m-d H:i:s') : $current['reminder_schedule_changed_at_utc'];
                 }
-                if ($payment_hold_id === null) {
+                // A visit with several services comes priced (the sum of its lines); otherwise the catalog decides.
+                $priced_visit = ($lines !== null && count($lines) > 1)
+                    || ($lines === null && count($stored) > 1);
+                if ($payment_hold_id === null && !$priced_visit) {
                     $this->set_price($appointment);
                 }
-                return empty($appointment['id']) ? $this->insert($appointment) : $this->update($appointment);
+                $appointment_id = empty($appointment['id']) ? $this->insert($appointment) : $this->update($appointment);
+                if ($lines !== null) {
+                    $ci->appointment_services_model->replace((int) $appointment_id, $lines);
+                }
+                return $appointment_id;
             },
         );
+    }
+
+    /**
+     * The service ids of some lines, in order.
+     *
+     * @return int[]
+     */
+    protected function line_ids(array $lines): array
+    {
+        return array_map(fn($line) => (int) $line['id_services'], array_values($lines));
     }
 
     /**
@@ -463,6 +526,11 @@ class Appointments_model extends EA_Model
             if ($paid || $held) {
                 throw new RuntimeException('No se puede borrar: hay citas pagadas o reservas con pago pendiente. Conserva el historial financiero.');
             }
+            // Blondor: a service that is part of a visit (not its main one) is still history.
+            if ($relation === 'service' && $this->db->table_exists('appointment_services')
+                && $this->db->where('id_services', $id)->count_all_results('appointment_services')) {
+                throw new RuntimeException('No se puede borrar: el servicio es parte de visitas agendadas. Archívalo en vez de borrarlo.');
+            }
             $this->db->delete($table, ['id' => $id]);
             if (!$this->db->trans_status()) { throw new RuntimeException('No se pudo borrar el registro.'); }
             $this->db->trans_commit();
@@ -483,6 +551,11 @@ class Appointments_model extends EA_Model
     {
         $this->assert_can_be_deleted($appointment_id);
         $this->db->delete('appointments', ['id' => $appointment_id]);
+
+        // Blondor: the services of the visit go with it.
+        $ci = &get_instance();
+        $ci->load->model('appointment_services_model');
+        $ci->appointment_services_model->delete_of($appointment_id);
     }
 
     /**
@@ -800,6 +873,31 @@ class Appointments_model extends EA_Model
             'paidAmount' => isset($appointment['paid_amount']) ? (float) $appointment['paid_amount'] : null,
             'amountDue' => isset($appointment['amount_due']) ? (float) $appointment['amount_due'] : null,
         ];
+
+        // Blondor: the services of a visit (only added fields; a one service appointment has none).
+        $lines = $appointment['visit_lines'] ?? null;
+
+        if ($lines === null && !empty($appointment['id']) && empty($appointment['is_unavailability'])) {
+            $ci = &get_instance();
+            $ci->load->model('appointment_services_model');
+            $lines = $ci->appointment_services_model->of_appointment((int) $appointment['id']);
+        }
+
+        if ($lines && count($lines) > 1) {
+            $encoded_resource['services'] = array_map(
+                fn($line) => [
+                    'serviceId' => $line['id_services'],
+                    'name' => $line['service_name'],
+                    'listPrice' => $line['list_price'],
+                    'discountAmount' => $line['discount_amount'],
+                    'price' => $line['price'],
+                    'isPromo' => $line['is_promo'],
+                ],
+                $lines,
+            );
+            $encoded_resource['servicesLabel'] = implode(' + ', array_column($lines, 'service_name'));
+            $encoded_resource['discountAmount'] = (float) array_sum(array_column($lines, 'discount_amount'));
+        }
 
         $appointment = $encoded_resource;
     }

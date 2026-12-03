@@ -128,6 +128,17 @@ class Availability
         int $exclude_appointment_id = null,
         int $exclude_hold_id = null,
     ): bool {
+        // Blondor: a visit with several services is closed when any of its services is (rules read from the database).
+        if (!empty($service['visit_services'])) {
+            foreach (array_map('intval', $service['visit_services']) as $service_id) {
+                if ($this->is_promo_closed($date, ['id' => $service_id], $exclude_appointment_id, $exclude_hold_id)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         $rules = $this->promo_rules($service);
 
         if (!$rules['is_promo']) {
@@ -142,9 +153,28 @@ class Availability
             return false;
         }
 
+        $service_id = (int) $service['id'];
+
+        // The promotion can be the main service of an appointment or one of the services of a visit.
+        $with_lines = $this->CI->db->table_exists('appointment_services');
+
+        $this->CI->db->from('appointments');
+
+        if ($with_lines) {
+            $lines = $this->CI->db->dbprefix('appointment_services');
+            $appointments = $this->CI->db->dbprefix('appointments');
+
+            $this->CI->db->where(
+                "(`$appointments`.`id_services` = $service_id OR EXISTS (SELECT 1 FROM `$lines` l" .
+                " WHERE l.id_appointments = `$appointments`.`id` AND l.id_services = $service_id))",
+                null,
+                false,
+            );
+        } else {
+            $this->CI->db->where('id_services', $service_id);
+        }
+
         $this->CI->db
-            ->from('appointments')
-            ->where('id_services', (int) $service['id'])
             ->where('is_unavailability', false)
             ->where('start_datetime >=', $date . ' 00:00:00')
             ->where('start_datetime <=', $date . ' 23:59:59')
@@ -157,7 +187,21 @@ class Availability
         $taken = $this->CI->db->count_all_results();
 
         foreach ($this->CI->booking_payments_model->active_holds($exclude_hold_id) as $hold) {
-            if ((int) $hold['id_services'] === (int) $service['id'] && substr($hold['start_datetime'], 0, 10) === $date) {
+            if (substr($hold['start_datetime'], 0, 10) !== $date) {
+                continue;
+            }
+
+            $hold_services = [(int) $hold['id_services']];
+
+            $snapshot = json_decode((string) ($hold['services_snapshot'] ?? ''), true);
+
+            if (is_array($snapshot)) {
+                foreach ($snapshot as $line) {
+                    $hold_services[] = (int) ($line['id_services'] ?? 0);
+                }
+            }
+
+            if (in_array($service_id, $hold_services, true)) {
                 $taken++;
             }
         }

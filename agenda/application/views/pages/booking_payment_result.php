@@ -75,9 +75,13 @@ $icon = $status === 'paid'
                     <?= e($summary['service']) ?><?= $summary['hair_length'] ? ' · ' . e($summary['hair_length']) : '' ?>
                 </p>
                 <p class="bk-summary__when"><?= e($summary['when']) ?></p>
-                <ul class="bk-summary__facts">
-                    <li>Total: <?= e($summary['total']) ?></li>
-                </ul>
+                <?php if (!empty($summary['lines'])): ?>
+                    <?php component('visit_lines', ['lines' => $summary['lines'], 'total_text' => $summary['total']]); ?>
+                <?php else: ?>
+                    <ul class="bk-summary__facts">
+                        <li>Total: <?= e($summary['total']) ?></li>
+                    </ul>
+                <?php endif; ?>
             </div>
 
             <?php if ($status === 'paid' || $status === 'attention'): ?>

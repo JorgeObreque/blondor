@@ -34,6 +34,7 @@ class Booking_confirmation extends EA_Controller
         $this->load->model('service_variants_model');
 
         $this->load->library('google_sync');
+        $this->load->library('visit_services');
     }
 
     /**
@@ -58,7 +59,7 @@ class Booking_confirmation extends EA_Controller
         $add_to_google_url = $this->google_sync->get_add_to_google_url($appointment['id']);
 
         // Blondor: resumen de la cita para la pantalla de confirmación móvil.
-        $service = $this->services_model->find($appointment['id_services']);
+        $service = $this->visit_services->display_service($appointment);
         $provider = $this->providers_model->find($appointment['id_users_provider']);
         $customer = $this->customers_model->find($appointment['id_users_customer']);
         $price = (float) ($appointment['price'] ?? 0) ?: (float) ($service['price'] ?? 0);
@@ -83,8 +84,12 @@ class Booking_confirmation extends EA_Controller
                 'duration' => $duration > 0 ? $duration : (int) $service['duration'],
                 'duration_estimated' => $estimated,
                 'price' => $price,
-                // Con el largo elegido el precio es exacto.
-                'price_type' => $hair_length ? 'fixed' : $service['price_type'] ?? 'fixed',
+                // Con el largo elegido el precio es exacto; una visita, cuando todos sus servicios lo son.
+                'price_type' => !empty($service['visit_lines'])
+                    ? (in_array(false, array_map(fn($line) => (bool) $line['price_exact'], $service['visit_lines']), true) ? 'from' : 'fixed')
+                    : ($hair_length ? 'fixed' : $service['price_type'] ?? 'fixed'),
+                // Blondor: los servicios de una visita (vacío para un solo servicio).
+                'lines' => $service['visit_lines'] ?? [],
                 'email' => $customer['email'] ?? '',
                 'manage_url' => site_url('booking/reschedule/' . $appointment['hash']),
                 'paid' => $paid,

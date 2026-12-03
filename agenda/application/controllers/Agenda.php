@@ -50,6 +50,7 @@ class Agenda extends EA_Controller
         $this->load->library('availability');
         $this->load->library('notifications');
         $this->load->library('synchronization');
+        $this->load->library('visit_services');
         $this->load->library('webhooks_client');
     }
 
@@ -848,7 +849,7 @@ class Agenda extends EA_Controller
             $appointment = $this->appointments_model->find($appointment_id);
             $provider = $this->providers_model->find($appointment['id_users_provider']);
             $customer = $this->customers_model->find($appointment['id_users_customer']);
-            $service = $this->services_model->find($appointment['id_services']);
+            $service = $this->visit_services->display_service($appointment);
 
             $settings = [
                 'company_name' => setting('company_name'),

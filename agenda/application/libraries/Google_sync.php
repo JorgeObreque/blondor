@@ -53,6 +53,8 @@ class Google_sync
         $this->CI->load->model('providers_model');
         $this->CI->load->model('services_model');
 
+        $this->CI->load->library('visit_services');
+
         $this->initialize_clients();
     }
 
@@ -420,7 +422,7 @@ class Google_sync
     {
         $appointment = $this->CI->appointments_model->find($appointment_id);
 
-        $service = $this->CI->services_model->find($appointment['id_services']);
+        $service = $this->CI->visit_services->display_service($appointment);
 
         $provider = $this->CI->providers_model->find($appointment['id_users_provider']);
 

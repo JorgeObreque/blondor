@@ -52,9 +52,12 @@ $service_name = mb_strtoupper(mb_substr($service_name, 0, 1)) . mb_substr($servi
         <div class="bk-summary">
             <p class="bk-summary__service"><?= e($service_name) ?><?= $summary['hair_length'] ? ' · ' . e($summary['hair_length']) : '' ?></p>
             <p class="bk-summary__when"><?= e($when) ?>, <?= e($time) ?></p>
+            <?php if (!empty($summary['lines'])): ?>
+                <?php component('visit_lines', ['lines' => $summary['lines'], 'total_text' => $price ?: 'A confirmar en el salón']); ?>
+            <?php endif; ?>
             <ul class="bk-summary__facts">
                 <li><?= !empty($summary['duration_estimated']) ? 'aprox. ' : '' ?><?= e($duration) ?></li>
-                <?php if ($price): ?><li><?= e($price) ?></li><?php endif; ?>
+                <?php if ($price && empty($summary['lines'])): ?><li><?= e($price) ?></li><?php endif; ?>
             </ul>
             <p class="bk-summary__where"><?= e($address) ?></p>
         </div>

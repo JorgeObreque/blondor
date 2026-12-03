@@ -91,6 +91,7 @@ class Booking_payments
         $this->CI->load->library('notifications');
         $this->CI->load->library('slot_lock');
         $this->CI->load->library('synchronization');
+        $this->CI->load->library('visit_services');
         $this->CI->load->library('webhooks_client');
         $this->CI->load->library('webpay');
     }
@@ -227,7 +228,7 @@ class Booking_payments
                     'start_datetime' => $plan['start_datetime'],
                     'end_datetime' => $plan['end_datetime'],
                     'duration' => (int) $plan['service']['duration'],
-                    'service_name' => $plan['service']['name'],
+                    'service_name' => $plan['service_name'],
                     'price_type' => $plan['price_type'],
                     'total_amount' => $plan['total'],
                     'price_exact' => $plan['price_exact'] ? 1 : 0,
@@ -246,6 +247,11 @@ class Booking_payments
                     'create_datetime' => $now,
                     'update_datetime' => $now,
                 ];
+
+                // Blondor: a visit with several services keeps the photo of its lines (one service: as before).
+                if (count($plan['lines']) > 1) {
+                    $hold['services_snapshot'] = json_encode($plan['lines'], JSON_UNESCAPED_UNICODE);
+                }
 
                 $id = $this->model()->insert_hold($hold);
 
@@ -270,55 +276,35 @@ class Booking_payments
             throw new InvalidArgumentException('La reserva no está completa.');
         }
 
-        $service_id = (int) ($appointment['id_services'] ?? 0);
+        // Blondor: una visita puede tener varios servicios ("services", en el orden en que se eligieron); sin la lista
+        // es un solo servicio, como siempre.
+        $service_ids = $this->CI->visit_services->requested_ids($appointment);
 
-        if ($service_id <= 0) {
+        if (!$service_ids) {
             throw new InvalidArgumentException('Elige un servicio.');
         }
 
-        $service = $this->CI->services_model->find($service_id);
-
-        // El servicio tiene que ser público: ni privado ni archivado.
-        if (!empty($service['is_private'])) {
-            throw new InvalidArgumentException('Ese servicio no se puede reservar en línea.');
+        if (count($service_ids) > 1 && !$this->CI->visit_services->online_enabled()) {
+            throw new InvalidArgumentException('Por ahora la reserva en línea es de un servicio. Escríbenos para agendar más.');
         }
 
-        if (!empty($service['is_archived'])) {
-            throw new InvalidArgumentException('Ese servicio ya no está disponible.');
-        }
+        $service_id = $service_ids[0];
 
-        $hair_length = trim((string) ($appointment['hair_length'] ?? '')) ?: null;
+        // Servicios públicos (ni privados ni archivados), con precio y duración. Con variantes, el largo decide el
+        // precio y la duración (el navegador no los manda). "Desde $X" sin largo: el precio final no es exacto.
+        $quote = $this->CI->visit_services->resolve(
+            $service_ids,
+            trim((string) ($appointment['hair_length'] ?? '')) ?: null,
+            true,
+        );
 
-        $variants = $this->CI->service_variants_model->of_service($service_id);
+        $hair_length = $quote['hair_length'];
+        $price_exact = $quote['price_exact'];
+        $price = (float) $quote['total'];
+        $duration = (int) $quote['duration'];
 
-        // Blondor: con variantes, el largo decide el precio y la duración (el navegador no los manda).
-        $applied = $this->CI->service_variants_model->apply($service, $hair_length);
-
-        $price_exact = true;
-        $price = (float) ($applied['price'] ?? 0);
-        $duration = (int) ($applied['duration'] ?? 0);
-
-        if ($variants) {
-            $hair_length = $applied['hair_length'] ?? null;
-        } else {
-            $hair_length = null;
-
-            // "Desde $X": el mínimo no es el total, así que el precio final no es exacto.
-            if (($service['price_type'] ?? 'fixed') !== 'fixed') {
-                $price_exact = false;
-            }
-        }
-
-        // La duración del largo manda sobre la del servicio.
-        $service['duration'] = $duration;
-
-        if ($price <= 0) {
-            throw new InvalidArgumentException('Este servicio no tiene precio. Escríbenos y lo arreglamos.');
-        }
-
-        if ($duration <= 0) {
-            throw new InvalidArgumentException('Este servicio no tiene duración. Escríbenos y lo arreglamos.');
-        }
+        // El servicio que revisa la disponibilidad: el principal con la duración (del largo o de toda la visita).
+        $service = $this->CI->visit_services->availability_service($quote);
 
         $start_datetime = trim((string) ($appointment['start_datetime'] ?? ''));
 
@@ -342,7 +328,7 @@ class Booking_payments
 
             $appointment_id = (int) $existing_appointment['id'];
 
-            $this->check_paid_change($existing_appointment, $service_id, $hair_length, $price, $price_exact);
+            $this->check_paid_change($existing_appointment, $service_ids, $hair_length);
 
             if ($this->is_paid($existing_appointment)) {
                 // Cita pagada: se conserva lo que se pagó y no se vuelve a cobrar.
@@ -362,8 +348,26 @@ class Booking_payments
 
         $this->check_customer_is_free($customer, $start_datetime, $end_datetime, $appointment_id);
 
+        $signature = [
+            'service' => $service_id,
+            'length' => $hair_length,
+            'start' => $start_datetime,
+            'provider' => is_scalar($provider_request) ? (string) $provider_request : '',
+            'appointment' => $appointment_id,
+            'email' => mb_strtolower(trim((string) ($customer['email'] ?? ''))),
+        ];
+
+        // Solo una visita de varios servicios suma la lista: la firma de una reserva de un servicio no cambia.
+        if (count($service_ids) > 1) {
+            $signature['services'] = $service_ids;
+        }
+
         return [
             'service' => $service,
+            'service_ids' => $service_ids,
+            'service_name' => mb_substr($quote['label'], 0, 255),
+            'lines' => $quote['lines'],
+            'quote' => $quote,
             'hair_length' => $hair_length,
             'price_exact' => $price_exact,
             'price_type' => $service['price_type'] ?? 'fixed',
@@ -384,14 +388,7 @@ class Booking_payments
             // "¿Cómo nos conociste?": igual que el origen, solo en reservas nuevas y fuera de la firma.
             'heard_from' => $appointment_id === null ? $this->heard_from($request['heard_from'] ?? null) : null,
             'customer' => $this->customer_snapshot($customer, (string) ($context['ip'] ?? '')),
-            'signature' => [
-                'service' => $service_id,
-                'length' => $hair_length,
-                'start' => $start_datetime,
-                'provider' => is_scalar($provider_request) ? (string) $provider_request : '',
-                'appointment' => $appointment_id,
-                'email' => mb_strtolower(trim((string) ($customer['email'] ?? ''))),
-            ],
+            'signature' => $signature,
         ];
     }
 
@@ -479,18 +476,19 @@ class Booking_payments
      *
      * @throws RuntimeException
      */
-    protected function check_paid_change(
-        array $appointment,
-        int $service_id,
-        ?string $hair_length,
-        float $price,
-        bool $price_exact,
-    ): void {
+    protected function check_paid_change(array $appointment, array $service_ids, ?string $hair_length): void
+    {
         if (!$this->is_paid($appointment)) {
             return;
         }
 
-        $same_service = (int) ($appointment['id_services'] ?? 0) === $service_id;
+        // Blondor: the services of the visit (one or several, in order) must be the same ones.
+        $current_ids = array_map(
+            fn($line) => (int) $line['id_services'],
+            $this->CI->visit_services->lines_of($appointment),
+        );
+
+        $same_service = $current_ids === array_map('intval', $service_ids);
         $same_length = ($appointment['hair_length'] ?? null) === $hair_length;
 
         if ($same_service && $same_length) {
@@ -545,8 +543,9 @@ class Booking_payments
             ->where('id_users_customer', $customer_id)
             // Una cita cancelada no estorba: la clienta puede volver a reservar esa hora.
             ->where('IFNULL(status, "") != "Cancelado"', null, false)
-            ->where('start_datetime <=', $start_datetime)
-            ->where('end_datetime >=', $end_datetime)
+            // Cualquier cruce, no solo una hora que queda dentro de otra cita (las visitas largas se cruzan a medias).
+            ->where('start_datetime <', $end_datetime)
+            ->where('end_datetime >', $start_datetime)
             ->group_start()
             ->where('id !=', $exclude_appointment_id ?: 0)
             ->group_end()
@@ -565,20 +564,11 @@ class Booking_payments
     {
         $requested = $plan['provider_request'];
 
+        // Blondor: the professional has to do every service of the visit.
+        $service_ids = $plan['service_ids'] ?? [(int) $plan['service']['id']];
+
         if ($requested === ANY_PROVIDER || $requested === null || $requested === '') {
-            $providers = $this->CI->providers_model->get_available_providers(true);
-
-            $ids = [];
-
-            foreach ($providers as $provider) {
-                if (in_array((int) $plan['service']['id'], array_map('intval', $provider['services'] ?? []), true)) {
-                    $ids[] = (int) $provider['id'];
-                }
-            }
-
-            sort($ids);
-
-            return $ids;
+            return $this->CI->visit_services->providers_for($service_ids, true);
         }
 
         $provider_id = (int) $requested;
@@ -587,8 +577,12 @@ class Booking_payments
 
         $services = array_map('intval', $provider['services'] ?? []);
 
-        if (!in_array((int) $plan['service']['id'], $services, true)) {
-            throw new InvalidArgumentException('Esa profesional no hace ese servicio.');
+        if (array_diff(array_map('intval', $service_ids), $services)) {
+            throw new InvalidArgumentException(
+                count($service_ids) > 1
+                    ? 'Esa profesional no hace todos esos servicios.'
+                    : 'Esa profesional no hace ese servicio.',
+            );
         }
 
         return [$provider_id];
@@ -736,6 +730,9 @@ class Booking_payments
             'options' => $paid ? [] : $options['options'],
         ];
 
+        // Blondor: el detalle de la visita (precio de lista, descuento y precio final de cada servicio).
+        $state += $this->visit_summary($hold);
+
         if ($hold['id_appointments']) {
             $state['appointment_id'] = (int) $hold['id_appointments'];
 
@@ -745,6 +742,34 @@ class Booking_payments
         }
 
         return $state;
+    }
+
+    /**
+     * The services of a booking for the browser: {lines, list_total, discount_total}.
+     */
+    protected function visit_summary(array $hold): array
+    {
+        $lines = array_map(
+            fn($line) => [
+                'service_id' => (int) $line['id_services'],
+                'name' => (string) $line['service_name'],
+                'hair_length' => $line['hair_length'] ?? null,
+                'duration' => (int) $line['duration'],
+                'is_promo' => (bool) $line['is_promo'],
+                'price_exact' => (bool) $line['price_exact'],
+                'list_price' => $line['list_price'] !== null ? (int) $line['list_price'] : null,
+                'discount_percent' => (float) $line['discount_percent'],
+                'discount_amount' => (int) $line['discount_amount'],
+                'price' => $line['price'] !== null ? (int) $line['price'] : null,
+            ],
+            $this->CI->visit_services->lines_of_hold($hold),
+        );
+
+        return [
+            'lines' => $lines,
+            'list_total' => array_sum(array_column($lines, 'list_price')),
+            'discount_total' => array_sum(array_column($lines, 'discount_amount')),
+        ];
     }
 
     protected function is_paid_appointment(int $appointment_id): bool
@@ -1218,14 +1243,12 @@ class Booking_payments
                     return true;
                 }
 
+                // Blondor: a visit checks again the rules of all its services (promotion days and quotas).
                 $check = $this->CI->slot_lock->check_slot(
                     (int) $hold['id_users_provider'],
                     $hold['start_datetime'],
                     $hold['end_datetime'],
-                    [
-                        'id' => (int) $hold['id_services'],
-                        'duration' => (int) $hold['duration'],
-                    ],
+                    $this->CI->visit_services->hold_availability_service($hold),
                     $hold['id_appointments'] ? (int) $hold['id_appointments'] : null,
                     (int) $hold['id'],
                 );
@@ -1288,6 +1311,16 @@ class Booking_payments
             $payment_status = 'deposit_paid';
         }
 
+        // Blondor: the services of the visit (a one service booking has one line and stores none).
+        $lines = $this->CI->visit_services->lines_of_hold($hold);
+
+        $price = $total ?? (float) $hold['deposit_amount'];
+
+        if (count($lines) > 1) {
+            // A visit costs the sum of its services (an estimate when some price is "desde").
+            $price = (float) array_sum(array_column($lines, 'price'));
+        }
+
         $appointment = [
             'start_datetime' => $hold['start_datetime'],
             'end_datetime' => $hold['end_datetime'],
@@ -1297,7 +1330,7 @@ class Booking_payments
             'id_users_customer' => $customer_id,
             'id_services' => (int) $hold['id_services'],
             'hair_length' => $hold['hair_length'],
-            'price' => $total ?? (float) $hold['deposit_amount'],
+            'price' => $price,
             'total_amount' => $total,
             'paid_amount' => $amount,
             'amount_due' => $due,
@@ -1316,7 +1349,7 @@ class Booking_payments
             $appointment['heard_from'] = $hold['heard_from'] ?? null;
         }
 
-        $appointment_id = $this->CI->appointments_model->save($appointment, (int) $hold['id']);
+        $appointment_id = $this->CI->appointments_model->save($appointment, (int) $hold['id'], $lines);
 
         return (int) $appointment_id;
     }
@@ -1462,10 +1495,7 @@ class Booking_payments
                     (int) $hold['id_users_provider'],
                     $hold['start_datetime'],
                     $hold['end_datetime'],
-                    [
-                        'id' => (int) $hold['id_services'],
-                        'duration' => (int) $hold['duration'],
-                    ],
+                    $this->CI->visit_services->hold_availability_service($hold),
                     (int) $appointment['id'],
                     (int) $hold['id'],
                 );
@@ -1763,7 +1793,8 @@ class Booking_payments
             return;
         }
 
-        $service = $this->CI->services_model->find((int) $appointment['id_services']);
+        // Blondor: a visit is named after all its services ("Corte mujer + Botox capilar").
+        $service = $this->CI->visit_services->display_service($appointment);
 
         $provider = $this->CI->providers_model->find((int) $appointment['id_users_provider']);
 
@@ -1874,6 +1905,6 @@ class Booking_payments
             'appointment' => $appointment,
             'attempts' => count($attempts),
             'expires_at' => $hold['expires_at'],
-        ];
+        ] + $this->visit_summary($hold);
     }
 }

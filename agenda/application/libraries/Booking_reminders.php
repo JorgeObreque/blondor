@@ -33,12 +33,23 @@ class Booking_reminders
 
     protected function load_appointment(int $id): ?array
     {
-        return $this->CI->db->select('a.*,p.timezone AS provider_timezone,p.first_name AS provider_first,p.last_name AS provider_last,
+        $appointment = $this->CI->db->select('a.*,p.timezone AS provider_timezone,p.first_name AS provider_first,p.last_name AS provider_last,
                 c.email AS customer_email,c.first_name AS customer_first,c.last_name AS customer_last,c.phone_number AS customer_phone,
                 s.name AS service_name')
             ->from('appointments a')->join('users p', 'p.id=a.id_users_provider')
             ->join('users c', 'c.id=a.id_users_customer')->join('services s', 's.id=a.id_services')
             ->where('a.id', $id)->get()->row_array() ?: null;
+
+        // Blondor: a visit with several services is named after all of them ("Corte mujer + Botox capilar").
+        if ($appointment) {
+            $this->CI->load->model('appointment_services_model');
+            $lines = $this->CI->appointment_services_model->of_appointment($id);
+            if (count($lines) > 1) {
+                $appointment['service_name'] = implode(' + ', array_column($lines, 'service_name'));
+            }
+        }
+
+        return $appointment;
     }
 
     protected function eligible(array $appointment): bool

@@ -38,8 +38,13 @@ App.Pages.Booking = (function () {
     const $lengthChips = $('#bk-length-chips');
     const $lengthSheet = $('#bk-length-sheet');
     const $lengthOptions = $('#bk-length-options');
+    const $visit = $('#bk-visit');
+    const $addSheet = $('#bk-add-sheet');
+    const $addList = $('#bk-add-list');
+    const $addSearch = $('#bk-add-search');
     const moment = window.moment;
     const HairLength = App.Utils.HairLength;
+    const VisitPricing = App.Utils.VisitPricing;
 
     const STEPS = ['service', 'time', 'details', 'payment'];
     const ANY_PROVIDER = 'any-provider';
@@ -73,6 +78,16 @@ App.Pages.Booking = (function () {
     const manageMode = Boolean(vars('manage_mode'));
     const appointmentData = vars('appointment_data');
     const appointmentId = manageMode && appointmentData ? appointmentData.id : null;
+
+    const isOn = (value) => value === true || value === 1 || value === '1';
+
+    /**
+     * Blondor: una visita con varios servicios (10% dcto. en los que no son promoción). Una cita ya pagada no cambia
+     * sus servicios desde aquí: solo la hora.
+     */
+    const MULTI_ONLINE = isOn(vars('multi_service_online'));
+    const MULTI_PERCENT = Number(vars('multi_service_discount_percent')) || 0;
+    const APPOINTMENT_PAID = manageMode && isOn(vars('appointment_is_paid'));
 
     /**
      * Blondor: visitas que llegan desde un asistente de IA (igual que en blondor.cl, site/assets/js/site.js). Los asistentes
@@ -209,6 +224,7 @@ App.Pages.Booking = (function () {
             // Blondor: el tiempo real en el salón (un color dura ~4 h aunque la agenda bloquee 1 h 30).
             client_duration: Number(service.client_duration) || null,
             price: Number(service.price) || 0,
+            is_promo: isOn(service.is_promo),
             variants: (service.variants || []).map((variant) => ({
                 ...variant,
                 price: Number(variant.price) || 0,
@@ -222,7 +238,8 @@ App.Pages.Booking = (function () {
         depth: 0,
         keyword: '',
         serviceId: null,
-        hairLength: null,
+        extras: [], // Blondor: los otros servicios de la visita, en el orden en que se eligieron.
+        hairLength: null, // Uno por visita.
         providerId: null,
         date: null,
         time: null,
@@ -274,6 +291,10 @@ App.Pages.Booking = (function () {
     function priceText(service) {
         if (!(service.price > 0)) {
             return '';
+        }
+
+        if (service.visit) {
+            return (service.visit.price_exact ? '' : 'desde ') + money(service.price);
         }
 
         return (service.price_type === 'from' && !service.hair_length ? 'desde ' : '') + money(service.price);
@@ -330,11 +351,22 @@ App.Pages.Booking = (function () {
     }
 
     /**
-     * The chosen service as it is booked: with the price and duration of the chosen hair length.
+     * The services of the visit: the main one first, then the added ones.
      */
-    function booked() {
-        const item = service(state.serviceId);
-        const variant = item && item.variants.find((entry) => entry.hair_length === state.hairLength);
+    function visitIds() {
+        return [state.serviceId, ...state.extras].filter(Boolean);
+    }
+
+    function isVisit() {
+        return visitIds().length > 1;
+    }
+
+    /**
+     * A service as it is booked: with the price and duration of the visit's hair length.
+     */
+    function bookedItem(id, length = state.hairLength) {
+        const item = service(id);
+        const variant = item && item.variants.find((entry) => entry.hair_length === length);
 
         if (!variant) {
             return item;
@@ -349,7 +381,55 @@ App.Pages.Booking = (function () {
     }
 
     /**
-     * "Balayage · Largo"
+     * The price of the visit with the rule of the server (10% off each service that is not a promotion).
+     */
+    function visitQuote(length = state.hairLength) {
+        const items = visitIds()
+            .map((id) => bookedItem(id, length))
+            .filter(Boolean)
+            .map((item) => ({
+                id: item.id,
+                name: displayName(item),
+                price: item.price,
+                duration: item.duration,
+                price_type: item.price_type,
+                is_promo: item.is_promo,
+                hair_length: item.hair_length || null,
+                has_variants: item.variants.length > 0,
+                client_duration: item.client_duration,
+            }));
+
+        return VisitPricing.quote(items, MULTI_PERCENT);
+    }
+
+    /**
+     * The chosen visit as it is booked. One service: the service with the price and duration of the chosen hair
+     * length. Several: the main service carrying the whole visit (names, total with discount, summed durations).
+     */
+    function booked(length = state.hairLength) {
+        const main = bookedItem(state.serviceId, length);
+
+        if (!main || !isVisit()) {
+            return main;
+        }
+
+        const quote = visitQuote(length);
+
+        return {
+            ...main,
+            name: quote.label,
+            price: quote.total,
+            duration: quote.duration,
+            client_duration: quote.client_duration,
+            price_type: quote.price_exact ? 'fixed' : 'from',
+            hair_length: visitLengths().includes(length) ? length : null,
+            is_promo: false,
+            visit: quote,
+        };
+    }
+
+    /**
+     * "Balayage · Largo", "Promo corte + Botox capilar · Largo"
      */
     function bookedName() {
         const item = booked();
@@ -358,8 +438,53 @@ App.Pages.Booking = (function () {
         return displayName(item) + (length ? ' · ' + length : '');
     }
 
+    /**
+     * "Ahorras $5.000": the 10% of the visit plus the saving of its promotions (empty when there is none).
+     */
+    function savingText() {
+        if (!isVisit()) {
+            return promoSaving();
+        }
+
+        let saving = visitQuote().discount_total;
+        let from = false;
+
+        visitIds().forEach((id) => {
+            const offer = promoOffer(bookedItem(id));
+
+            if (offer && offer.saving) {
+                saving += offer.saving;
+                from = from || offer.regular.from;
+            }
+        });
+
+        return saving > 0 ? 'Ahorras ' + (from ? 'desde ' : '') + money(saving) : '';
+    }
+
     function providersFor(serviceId) {
         return providers.filter((provider) => provider.services.includes(Number(serviceId)));
+    }
+
+    /**
+     * The professionals who do every service of the visit.
+     */
+    function providersForVisit(ids = visitIds()) {
+        return providers.filter((provider) => ids.every((id) => provider.services.includes(Number(id))));
+    }
+
+    /**
+     * The hair lengths the visit can be booked with: those that every service priced by length offers.
+     */
+    function visitLengths(ids = visitIds()) {
+        const priced = ids.map(service).filter((item) => item && item.variants.length);
+
+        if (!priced.length) {
+            return [];
+        }
+
+        return priced[0].variants
+            .map((variant) => variant.hair_length)
+            .filter((length) => priced.every((item) => item.variants.some((variant) => variant.hair_length === length)));
     }
 
     function familyOf(item) {
@@ -369,14 +494,14 @@ App.Pages.Booking = (function () {
     }
 
     function availabilityKey() {
-        return state.serviceId + '|' + (state.hairLength || '') + '|' + state.providerId;
+        return visitIds().join(',') + '|' + (state.hairLength || '') + '|' + state.providerId;
     }
 
     /**
-     * Provider used to ask for hours: the chosen one, or the only one that does the service.
+     * Provider used to ask for hours: the chosen one, or the only one that does the service(s).
      */
-    function defaultProviderId(serviceId) {
-        const candidates = providersFor(serviceId);
+    function defaultProviderId(serviceIds) {
+        const candidates = providersForVisit([].concat(serviceIds));
 
         if (candidates.length === 1) {
             return candidates[0].id;
@@ -427,9 +552,13 @@ App.Pages.Booking = (function () {
      * Services priced by hair length need one before choosing a time.
      */
     function lengthReady() {
-        const item = service(state.serviceId);
+        if (!service(state.serviceId)) {
+            return true;
+        }
 
-        return !item || !item.variants.length || item.variants.some((variant) => variant.hair_length === state.hairLength);
+        const lengths = visitLengths();
+
+        return !visitIds().some((id) => service(id)?.variants.length) || lengths.includes(state.hairLength);
     }
 
     // Navigation ------------------------------------------------------------------------------------------------
@@ -504,8 +633,8 @@ App.Pages.Booking = (function () {
             $barText.html(
                 ready
                     ? `<strong>${esc(dateShort(state.date))} · ${esc(timeText(state.time))}</strong>
-                       ${promoSaving()
-                           ? `<span class="bk-bar__promo">Promo · ${esc(promoSaving())}</span>`
+                       ${savingText()
+                           ? `<span class="bk-bar__promo">${isVisit() ? esc(priceText(booked())) : 'Promo'} · ${esc(savingText())}</span>`
                            : `<span>${esc(bookedName())}</span>`}`
                     : '<span>Elige una hora para continuar</span>',
             );
@@ -668,12 +797,20 @@ App.Pages.Booking = (function () {
         if (state.serviceId !== id) {
             state.serviceId = id;
             state.hairLength = null;
-            state.providerId = defaultProviderId(id);
+
+            // The added services stay when they still fit with the new one (same professional, same lengths).
+            state.extras = state.extras.filter((extra) => extra !== id);
+
+            if (!providersForVisit().length || (visitIds().filter((item) => service(item).variants.length).length && !visitLengths().length)) {
+                state.extras = [];
+            }
+
+            state.providerId = defaultProviderId(visitIds());
             state.date = null;
             state.time = null;
         }
 
-        if (service(id).variants.length) {
+        if (!lengthReady()) {
             openLengthSheet(true);
             return;
         }
@@ -747,7 +884,7 @@ App.Pages.Booking = (function () {
     }
 
     function renderPromo() {
-        const item = booked();
+        const item = bookedItem(state.serviceId);
         const offer = promoOffer(item);
 
         $('#bk-promo').prop('hidden', !offer);
@@ -790,24 +927,24 @@ App.Pages.Booking = (function () {
             return;
         }
 
-        const item = service(state.serviceId);
+        const priced = visitIds().map(service).filter((item) => item && item.variants.length);
 
         $('#bk-length-title').text('¿Qué largo tienes?');
-        $('#bk-length-service').text(displayName(item));
+        $('#bk-length-service').text(priced.map(displayName).join(' + '));
         $lengthOptions.html(
-            item.variants
-                .map((variant) => {
-                    const length = HairLength.find(variant.hair_length);
-                    const minutes = variant.duration || item.duration;
+            visitLengths()
+                .map((hairLength) => {
+                    const length = HairLength.find(hairLength);
+                    const visit = booked(hairLength);
 
                     return `
-                        <button type="button" class="bk-length" role="radio" data-length="${variant.hair_length}"
-                                aria-checked="${variant.hair_length === state.hairLength}">
-                            <span class="bk-length__figure">${HairLength.figure(variant.hair_length)}</span>
+                        <button type="button" class="bk-length" role="radio" data-length="${hairLength}"
+                                aria-checked="${hairLength === state.hairLength}">
+                            <span class="bk-length__figure">${HairLength.figure(hairLength)}</span>
                             <span class="bk-length__name">${esc(length.label)}</span>
                             <span class="bk-length__hint">${esc(length.hint)}</span>
-                            <strong class="bk-length__price">${esc(money(variant.price))}</strong>
-                            <span class="bk-length__time">${esc(clientDurationText(item, minutes))}</span>
+                            <strong class="bk-length__price">${esc(visit.visit ? priceText(visit) : money(visit.price))}</strong>
+                            <span class="bk-length__time">${esc(clientDurationText(visit))}</span>
                         </button>`;
                 })
                 .join(''),
@@ -837,21 +974,21 @@ App.Pages.Booking = (function () {
     }
 
     function renderLengths() {
-        const item = service(state.serviceId);
+        const lengths = visitLengths();
 
-        $lengths.prop('hidden', !item.variants.length);
+        $lengths.prop('hidden', !lengths.length);
 
-        if (!item.variants.length) {
+        if (!lengths.length) {
             return;
         }
 
         $lengthChips.html(
-            item.variants
+            lengths
                 .map(
-                    (variant) => `
-                        <button type="button" class="bk-chip" role="radio" data-length="${variant.hair_length}"
-                                aria-checked="${variant.hair_length === state.hairLength}">
-                            ${esc(HairLength.label(variant.hair_length))} · ${esc(money(variant.price))}
+                    (hairLength) => `
+                        <button type="button" class="bk-chip" role="radio" data-length="${hairLength}"
+                                aria-checked="${hairLength === state.hairLength}">
+                            ${esc(HairLength.label(hairLength))} · ${esc(money(booked(hairLength).price))}
                         </button>`,
                 )
                 .join(''),
@@ -864,6 +1001,8 @@ App.Pages.Booking = (function () {
         const item = booked();
         const price = priceText(item);
 
+        // With several services the list below replaces the chosen service (each one can be removed there).
+        $pickedService.prop('hidden', isVisit());
         $pickedService
             .find('.bk-picked__text')
             .html(
@@ -872,8 +1011,18 @@ App.Pages.Booking = (function () {
             );
 
         renderPromo();
+        renderVisit();
         renderLengths();
         renderProviders();
+
+        if (!lengthReady()) {
+            // A service priced by length was added: the hours depend on the length.
+            $days.html('');
+            $monthLabel.text('Elige tu largo para ver las horas');
+            $slots.html('');
+            return;
+        }
+
         renderDays();
         loadAvailability();
 
@@ -882,8 +1031,267 @@ App.Pages.Booking = (function () {
         }
     }
 
+    // Blondor: a visit with several services ----------------------------------------------------------------
+
+    function canChangeServices() {
+        return MULTI_ONLINE && !APPOINTMENT_PAID;
+    }
+
+    function hasPrice(item) {
+        return item.price > 0 || item.variants.some((variant) => variant.price > 0);
+    }
+
+    /**
+     * The services that can join the visit: not chosen yet, done by a professional who does all the others and, when
+     * priced by length, with a length in common with the visit.
+     */
+    function addableServices() {
+        const ids = visitIds();
+        const pricedByLength = ids.some((id) => service(id)?.variants.length);
+
+        return services.filter((item) => {
+            if (ids.includes(item.id) || !hasPrice(item)) {
+                return false;
+            }
+
+            if (!providersForVisit([...ids, item.id]).length) {
+                return false;
+            }
+
+            return !pricedByLength || !item.variants.length || visitLengths([...ids, item.id]).length > 0;
+        });
+    }
+
+    function linePriceText(line) {
+        if (!(line.price > 0)) {
+            return 'A confirmar';
+        }
+
+        return (line.price_exact ? '' : 'desde ') + money(line.price);
+    }
+
+    /**
+     * The services of the visit as the browser prices them (same rule as the server).
+     */
+    function quoteLines() {
+        return visitQuote().lines.map((line) => ({
+            id: line.id_services,
+            name: line.service_name,
+            hair_length: line.hair_length,
+            is_promo: line.is_promo,
+            price_exact: line.price_exact,
+            list_price: line.list_price,
+            discount_percent: line.discount_percent,
+            discount_amount: line.discount_amount,
+            price: line.price,
+        }));
+    }
+
+    /**
+     * The services of the booking as the server priced them.
+     */
+    function serverLines(booking) {
+        return (booking.lines || []).map((line) => ({
+            id: line.service_id,
+            name: displayName({name: line.name}),
+            hair_length: line.hair_length,
+            is_promo: line.is_promo,
+            price_exact: line.price_exact,
+            list_price: Number(line.list_price) || 0,
+            discount_percent: Number(line.discount_percent) || 0,
+            discount_amount: Number(line.discount_amount) || 0,
+            price: line.price === null ? null : Number(line.price),
+        }));
+    }
+
+    /**
+     * Each service with its price (the list price struck when discounted), the discount and the total.
+     */
+    function breakdownHtml(lines, totalText, removable = false) {
+        const list = lines.reduce((sum, line) => sum + (Number(line.list_price) || 0), 0);
+        const discount = lines.reduce((sum, line) => sum + (Number(line.discount_amount) || 0), 0);
+        const percent = Math.max(0, ...lines.map((line) => Number(line.discount_percent) || 0));
+
+        return `
+            <ul class="bk-visit__lines">
+                ${lines
+                    .map(
+                        (line) => `
+                            <li class="bk-visit__line">
+                                <span class="bk-visit__name">
+                                    ${esc(line.name)}
+                                    <small>${esc([HairLength.label(line.hair_length), line.is_promo ? 'Promoción' : ''].filter(Boolean).join(' · '))}</small>
+                                </span>
+                                <span class="bk-visit__price">
+                                    ${line.discount_amount ? `<s>${esc(money(line.list_price))}</s>` : ''}
+                                    <strong>${esc(linePriceText(line))}</strong>
+                                </span>
+                                ${removable
+                                    ? `<button type="button" class="bk-iconbtn bk-iconbtn--plain bk-visit__remove" data-remove="${line.id}"
+                                               aria-label="Quitar ${esc(line.name)}">
+                                           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                       </button>`
+                                    : ''}
+                            </li>`,
+                    )
+                    .join('')}
+            </ul>
+            <dl class="bk-visit__totals">
+                ${discount
+                    ? `<div><dt>Precio normal</dt><dd>${esc(money(list))}</dd></div>
+                       <div class="bk-visit__discount"><dt>${esc(percent)}% dcto. por ${lines.length} servicios</dt>
+                           <dd>−${esc(money(discount))}</dd></div>`
+                    : ''}
+                <div class="bk-visit__total"><dt>Total</dt><dd>${esc(totalText)}</dd></div>
+            </dl>
+            ${!discount && lines.length > 1 && lines.every((line) => line.is_promo)
+                ? `<p class="bk-visit__note">Las promociones mantienen su precio: el ${esc(MULTI_PERCENT)}% dcto. es para los servicios sin promoción.</p>`
+                : ''}`;
+    }
+
+    /**
+     * The services of the visit and the button to add another one (10% off the ones that are not a promotion).
+     */
+    function renderVisit() {
+        const canAdd = canChangeServices() && visitIds().length < VisitPricing.MAX_SERVICES && addableServices().length > 0;
+        const show = isVisit() || canAdd;
+
+        $visit.prop('hidden', !show);
+
+        if (!show) {
+            return;
+        }
+
+        $visit.html(`
+            ${isVisit()
+                ? `<p class="bk-label">Tu visita</p>${breakdownHtml(quoteLines(), priceText(booked()), canChangeServices())}`
+                : ''}
+            ${canAdd
+                ? `<button type="button" class="bk-visit__add" id="bk-visit-add">
+                       <span class="bk-visit__plus" aria-hidden="true">+</span>
+                       <span>
+                           <strong>Agregar otro servicio</strong>
+                           <small>${esc(MULTI_PERCENT)}% dcto. en los servicios sin promoción</small>
+                       </span>
+                   </button>`
+                : ''}
+        `);
+    }
+
+    function addRow(item) {
+        const variant = item.variants.find((entry) => entry.hair_length === state.hairLength);
+        const prices = item.variants.map((entry) => entry.price).filter((price) => price > 0);
+        const price = variant
+            ? money(variant.price)
+            : prices.length
+              ? 'desde ' + money(Math.min(...prices))
+              : priceText(item);
+
+        return `
+            <li>
+                <button type="button" class="bk-svc" data-add="${item.id}">
+                    <span class="bk-svc__text">
+                        <span class="bk-svc__name">${esc(displayName(item))}</span>
+                        <span class="bk-svc__meta">${esc(clientDurationText(bookedItem(item.id)))}${item.variants.length && !variant ? ' · precio según tu largo' : ''}</span>
+                    </span>
+                    <span class="bk-svc__price">
+                        ${esc(price)}
+                        ${item.is_promo
+                            ? '<small>Promoción</small>'
+                            : `<small class="bk-svc__off">−${esc(MULTI_PERCENT)}%</small>`}
+                    </span>
+                </button>
+            </li>`;
+    }
+
+    function renderAddList() {
+        const keyword = normalize($addSearch.val());
+        const items = addableServices().filter(
+            (item) =>
+                !keyword ||
+                keyword
+                    .split(/\s+/)
+                    .every((word) => normalize(item.name).includes(word) || normalize(familyOf(item).label).includes(word)),
+        );
+
+        if (!items.length) {
+            $addList.html('<p class="bk-empty">No hay otro servicio con ese nombre para esta visita.</p>');
+            return;
+        }
+
+        const groups = FAMILIES.map((family) => ({
+            family,
+            items: items
+                .filter((item) => familyOf(item) === family)
+                .sort((a, b) => displayName(a).localeCompare(displayName(b), 'es')),
+        })).filter((group) => group.items.length);
+
+        $addList.html(
+            groups
+                .map(
+                    (group) => `
+                        <section class="bk-group">
+                            <h3 class="bk-group__title">${esc(group.family.label)}</h3>
+                            <ul class="bk-list">${group.items.map(addRow).join('')}</ul>
+                        </section>`,
+                )
+                .join(''),
+        );
+    }
+
+    function openAddSheet(open) {
+        $('#bk-backdrop').prop('hidden', !open);
+        $addSheet.prop('hidden', !open);
+        $('body').toggleClass('bk-locked', open);
+
+        if (!open) {
+            return;
+        }
+
+        $('#bk-add-eyebrow').text(MULTI_PERCENT + '% dcto. en los servicios sin promoción');
+        $addSearch.val('');
+        renderAddList();
+        $('#bk-add-title').attr('tabindex', '-1').trigger('focus');
+    }
+
+    function addService(id) {
+        if (!service(id) || visitIds().includes(id) || visitIds().length >= VisitPricing.MAX_SERVICES) {
+            return;
+        }
+
+        state.extras.push(id);
+
+        // The chosen professional has to do the new service too.
+        if (state.providerId !== ANY_PROVIDER && !providersForVisit().some((provider) => provider.id === Number(state.providerId))) {
+            state.providerId = defaultProviderId(visitIds());
+        }
+
+        openAddSheet(false);
+        renderTimeStep();
+        renderBar();
+
+        if (!lengthReady()) {
+            openLengthSheet(true);
+        }
+    }
+
+    function removeService(id) {
+        if (id === state.serviceId) {
+            state.serviceId = state.extras.shift() || state.serviceId;
+        } else {
+            state.extras = state.extras.filter((extra) => extra !== id);
+        }
+
+        if (!visitLengths().length) {
+            state.hairLength = null;
+        }
+
+        renderTimeStep();
+        renderBar();
+    }
+
     function renderProviders() {
-        const candidates = providersFor(state.serviceId);
+        const candidates = providersForVisit();
 
         $providers.prop('hidden', candidates.length < 2);
 
@@ -987,6 +1395,7 @@ App.Pages.Booking = (function () {
                 try {
                     const dates = await App.Http.Booking.getUnavailableDates({
                         serviceId: state.serviceId,
+                        services: isVisit() ? visitIds() : null,
                         hairLength: state.hairLength,
                         providerId: state.providerId,
                         date: month + '-01',
@@ -1005,6 +1414,11 @@ App.Pages.Booking = (function () {
                 }
 
                 renderDays();
+            }
+
+            if (state.date && state.date.startsWith(month) && isUnavailable(state.date)) {
+                state.date = null;
+                state.time = null;
             }
 
             if (!state.date) {
@@ -1039,6 +1453,7 @@ App.Pages.Booking = (function () {
             try {
                 state.hours[key] = await App.Http.Booking.getAvailableHours({
                     serviceId: state.serviceId,
+                    services: isVisit() ? visitIds() : null,
                     hairLength: state.hairLength,
                     providerId: state.providerId,
                     date,
@@ -1119,15 +1534,16 @@ App.Pages.Booking = (function () {
     function renderSummary() {
         const item = booked();
         const price = priceText(item);
-        const choseProvider = providersFor(state.serviceId).length > 1 && state.providerId !== ANY_PROVIDER;
+        const choseProvider = providersForVisit().length > 1 && state.providerId !== ANY_PROVIDER;
 
         $summary.html(`
             <p class="bk-summary__service">${esc(bookedName())}</p>
             <p class="bk-summary__when">${esc(capitalize(dateLong(state.date)))}, ${esc(timeText(state.time))}</p>
+            ${isVisit() ? `<div class="bk-visit bk-visit--summary">${breakdownHtml(quoteLines(), price)}</div>` : ''}
             <ul class="bk-summary__facts">
                 <li>${esc(clientDurationText(item))}</li>
-                ${price ? `<li>${esc(price)}${promoOffer(item) ? ' precio promo' : ''}</li>` : ''}
-                ${promoSaving() ? `<li class="bk-summary__promo">${esc(promoSaving())}</li>` : ''}
+                ${price && !isVisit() ? `<li>${esc(price)}${promoOffer(item) ? ' precio promo' : ''}</li>` : ''}
+                ${savingText() ? `<li class="bk-summary__promo">${esc(savingText())}</li>` : ''}
                 ${choseProvider ? `<li>Con ${esc(providerName(state.providerId))}</li>` : ''}
             </ul>
             <p class="bk-summary__where">${esc($page.data('address'))}</p>
@@ -1298,6 +1714,11 @@ App.Pages.Booking = (function () {
             manage_mode: Number(manageMode),
         };
 
+        // Blondor: a visit with several services (the main one first). A single service is sent as always.
+        if (isVisit()) {
+            data.appointment.services = visitIds();
+        }
+
         if (manageMode) {
             data.appointment.id = appointmentData.id;
             data.customer.id = vars('customer_data').id;
@@ -1340,6 +1761,7 @@ App.Pages.Booking = (function () {
     function bookingSignature(data) {
         return JSON.stringify([
             data.appointment.id_services || '',
+            (data.appointment.services || []).join(','),
             data.appointment.hair_length || '',
             data.appointment.start_datetime || '',
             data.appointment.id_users_provider || '',
@@ -1463,13 +1885,18 @@ App.Pages.Booking = (function () {
             ? 'A confirmar en el salón'
             : (booking.total_is_exact ? money(total) : 'desde ' + money(total));
 
+        // Blondor: with several services, each one as the server priced it.
+        const lines = serverLines(booking);
+
         $payment.html(`
             <div class="bk-summary">
                 <p class="bk-summary__service">${esc(bookedName())}</p>
                 <p class="bk-summary__when">${esc(capitalize(dateLong(state.date)))}, ${esc(timeText(state.time))}</p>
-                <ul class="bk-summary__facts">
-                    <li>Total del servicio: ${esc(totalText)}</li>
-                </ul>
+                ${lines.length > 1
+                    ? `<div class="bk-visit bk-visit--summary">${breakdownHtml(lines, totalText)}</div>`
+                    : `<ul class="bk-summary__facts">
+                           <li>Total del servicio: ${esc(totalText)}</li>
+                       </ul>`}
             </div>
 
             <p class="bk-label">${options.length > 1 ? 'Cómo quieres pagar' : 'Tu pago'}</p>
@@ -1643,6 +2070,7 @@ App.Pages.Booking = (function () {
 
             // Never show a step whose choices are missing (e.g. forward to "details" after changing the service).
             openLengthSheet(false);
+            openAddSheet(false);
 
             // Leaving the payment step frees the slot that was being paid.
             if (step !== 'payment') {
@@ -1675,6 +2103,12 @@ App.Pages.Booking = (function () {
         });
 
         $pickedService.on('click', () => goBack());
+
+        $visit.on('click', '[data-remove]', (event) => removeService(Number(event.currentTarget.dataset.remove)));
+        $visit.on('click', '#bk-visit-add', () => openAddSheet(true));
+        $addList.on('click', '[data-add]', (event) => addService(Number(event.currentTarget.dataset.add)));
+        $addSearch.on('input', renderAddList);
+        $('#bk-add-close').on('click', () => openAddSheet(false));
 
         $lengthOptions.on('click', '[data-length]', (event) => selectLength(event.currentTarget.dataset.length));
         $lengthChips.on('click', '[data-length]', (event) => selectLength(event.currentTarget.dataset.length));
@@ -1742,6 +2176,7 @@ App.Pages.Booking = (function () {
         $('#bk-backdrop').on('click', () => {
             openCancelSheet(false);
             openLengthSheet(false);
+            openAddSheet(false);
         });
         $('#bk-cancel-confirm').on('click', confirmCancel);
         $('#bk-delete-data').on('click', deletePersonalData);
@@ -1750,6 +2185,7 @@ App.Pages.Booking = (function () {
             if (event.key === 'Escape') {
                 openCancelSheet(false);
                 openLengthSheet(false);
+                openAddSheet(false);
             }
         });
     }
@@ -1785,6 +2221,9 @@ App.Pages.Booking = (function () {
             const start = moment(appointmentData.start_datetime);
 
             state.serviceId = Number(appointmentData.id_services);
+            state.extras = (vars('appointment_services') || [])
+                .map(Number)
+                .filter((id) => id !== state.serviceId && service(id));
             state.hairLength = appointmentData.hair_length || null;
             state.providerId = Number(appointmentData.id_users_provider);
             state.date = start.format('YYYY-MM-DD');
@@ -1793,18 +2232,34 @@ App.Pages.Booking = (function () {
         } else {
             // Links from blondor.cl open the chosen service directly (?service=62), optionally with a provider and,
             // for services priced by length, the length (?length=long).
-            const fromLink = service(App.Utils.Url.queryParam('service'));
+            const linked = String(App.Utils.Url.queryParam('service') || '')
+                .split(',')
+                .map((id) => service(id))
+                .filter(Boolean);
+            const fromLink = linked[0];
 
             if (fromLink) {
                 const length = App.Utils.Url.queryParam('length');
 
                 state.serviceId = fromLink.id;
-                state.hairLength = fromLink.variants.some((variant) => variant.hair_length === length) ? length : null;
-                state.providerId = defaultProviderId(fromLink.id);
+
+                // ?service=62,25: the other services join the visit while they fit (same professional and lengths).
+                if (MULTI_ONLINE) {
+                    linked.slice(1).forEach((item) => {
+                        const ids = visitIds();
+
+                        if (ids.length < VisitPricing.MAX_SERVICES && addableServices().some((entry) => entry.id === item.id)) {
+                            state.extras.push(item.id);
+                        }
+                    });
+                }
+
+                state.hairLength = visitLengths().includes(length) ? length : null;
+                state.providerId = defaultProviderId(visitIds());
 
                 const providerParam = Number(App.Utils.Url.queryParam('provider'));
 
-                if (providersFor(fromLink.id).some((provider) => provider.id === providerParam)) {
+                if (providersForVisit().some((provider) => provider.id === providerParam)) {
                     state.providerId = providerParam;
                 }
 

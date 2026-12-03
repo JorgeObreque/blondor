@@ -235,6 +235,8 @@ class Booking_payment extends EA_Controller
             'total' => $total_text,
             'paid' => money($state['paid_amount']),
             'due' => $state['amount_due'] !== null ? money($state['amount_due']) : null,
+            // Blondor: con varios servicios, cada uno con su precio y el 10% (vacío para un solo servicio).
+            'lines' => count($state['lines'] ?? []) > 1 ? $state['lines'] : [],
         ];
     }
 

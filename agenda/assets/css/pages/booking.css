@@ -1408,3 +1408,203 @@ body.bk-locked {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Blondor: visita con varios servicios (10% dcto. en los que no son promoción) ---------------- */
+
+.bk-visit {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bk-visit .bk-label {
+  margin: 0;
+}
+
+.bk-visit__lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-radius);
+  background: var(--bk-surface);
+}
+
+.bk-visit__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px 10px 14px;
+}
+
+.bk-visit__line + .bk-visit__line {
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-visit__name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.bk-visit__name small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bk-muted);
+}
+
+.bk-visit__name small:empty {
+  display: none;
+}
+
+.bk-visit__price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-visit__price s {
+  font-size: 12px;
+  color: var(--bk-muted);
+}
+
+.bk-visit__price strong {
+  font-size: 15px;
+  color: var(--bk-blue);
+}
+
+.bk-visit__remove {
+  flex: none;
+  color: var(--bk-muted);
+}
+
+.bk-visit__totals {
+  margin: 0;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-visit__totals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--bk-muted);
+}
+
+.bk-visit__totals dt,
+.bk-visit__totals dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.bk-visit__totals .bk-visit__discount {
+  color: var(--bk-promo);
+}
+
+.bk-visit__totals .bk-visit__discount dt,
+.bk-visit__totals .bk-visit__discount dd {
+  font-weight: 800;
+}
+
+.bk-visit__totals .bk-visit__total {
+  font-size: 16px;
+  color: var(--bk-ink);
+}
+
+.bk-visit__totals .bk-visit__total dt,
+.bk-visit__totals .bk-visit__total dd {
+  font-weight: 800;
+}
+
+.bk-visit__note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--bk-muted);
+}
+
+.bk-visit__add {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--bk-promo-line);
+  border-radius: var(--bk-radius);
+  background: var(--bk-promo-soft);
+  color: var(--bk-ink);
+  text-align: left;
+}
+
+.bk-visit__add span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.bk-visit__add strong {
+  font-size: 15px;
+}
+
+.bk-visit__add small {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bk-promo);
+}
+
+.bk-visit__plus {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bk-promo);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bk-visit--summary {
+  margin: 8px 0 4px;
+}
+
+.bk-sheet--add {
+  max-height: 88vh;
+}
+
+.bk-add__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -16px;
+}
+
+.bk-add__list .bk-group {
+  margin: 0;
+}
+
+.bk-add__list .bk-group__title {
+  margin: 8px 16px 4px;
+  font-size: 13px;
+}
+
+.bk-svc__off {
+  display: block;
+  color: var(--bk-promo) !important;
+  font-weight: 800 !important;
+}
+
+.bk-svc__price small {
+  display: block;
+}
