@@ -1661,3 +1661,8 @@ p {
     align-items: center;
   }
 }
+
+/* Adornos de temporada (navidad.css los muestra) */
+.xmas-only {
+  display: none;
+}

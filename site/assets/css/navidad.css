@@ -1,0 +1,233 @@
+/* ----------------------------------------------------------------------------
+ * Blondor - Adornos de Navidad (diciembre)
+ *
+ * Decora el diseño de siempre con una paleta navideña sobria: vino, verde esmeralda, dorado champaña y marfil.
+ * Gorro en el logo, guirnalda bajo la cabecera, nieve y destellos en la portada con un arbolito, esferas en las
+ * promociones y gift cards con cinta, moño y arbolitos. Se activa con <body class="xmas"> y este archivo; para
+ * quitarlo después de las fiestas, borra la clase y el <link>.
+ * ---------------------------------------------------------------------------- */
+
+:root {
+  --xmas-wine: #8c1d2f;
+  --xmas-emerald: #1e6b4f;
+  --xmas-gold: #d8b46a;
+  --xmas-ivory: #fbf6ea;
+}
+
+body.xmas .xmas-only {
+  display: inline-flex;
+}
+
+/* Guirnalda con esferas y destellos bajo la cabecera ---------------------------- */
+
+.xmas .top::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -16px;
+  height: 20px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='20' viewBox='0 0 200 20'%3E%3Cpath d='M0 2 Q50 13 100 2 T200 2' fill='none' stroke='%23d8b46a' stroke-width='1.2'/%3E%3Crect x='23.7' y='4.8' width='2.6' height='2' fill='%23d8b46a'/%3E%3Ccircle cx='25' cy='11' r='3.8' fill='%238c1d2f'/%3E%3Ccircle cx='23.7' cy='9.7' r='1.1' fill='%23ffffff' opacity='.45'/%3E%3Crect x='73.7' y='4.8' width='2.6' height='2' fill='%23d8b46a'/%3E%3Ccircle cx='75' cy='11' r='3.8' fill='%231e6b4f'/%3E%3Ccircle cx='73.7' cy='9.7' r='1.1' fill='%23ffffff' opacity='.45'/%3E%3Crect x='123.7' y='4.8' width='2.6' height='2' fill='%23d8b46a'/%3E%3Ccircle cx='125' cy='11' r='3.8' fill='%23d8b46a'/%3E%3Ccircle cx='123.7' cy='9.7' r='1.1' fill='%23ffffff' opacity='.45'/%3E%3Crect x='173.7' y='4.8' width='2.6' height='2' fill='%23d8b46a'/%3E%3Ccircle cx='175' cy='11' r='3.8' fill='%238c1d2f'/%3E%3Ccircle cx='173.7' cy='9.7' r='1.1' fill='%23ffffff' opacity='.45'/%3E%3Cpath d='M50 4.8 Q50 8 53.2 8 Q50 8 50 11.2 Q50 8 46.8 8 Q50 8 50 4.8 Z' fill='%23d8b46a' opacity='1'/%3E%3Cpath d='M150 4.8 Q150 8 153.2 8 Q150 8 150 11.2 Q150 8 146.8 8 Q150 8 150 4.8 Z' fill='%23fbf6ea' opacity='0.9'/%3E%3C/svg%3E") repeat-x left top / 200px 20px;
+}
+
+/* Gorro navideño sobre el logo ---------------------------------------------- */
+
+.xmas .brand {
+  position: relative;
+}
+
+.xmas .top .brand::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: -5px;
+  width: 26px;
+  height: 18px;
+  transform: rotate(-14deg);
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 18'%3E%3Cpath d='M3 14 C6 5 13 1 21 4 L18 14 Z' fill='%238c1d2f'/%3E%3Crect x='1' y='12.5' width='19' height='4.5' rx='2.2' fill='%23fbf6ea'/%3E%3Ccircle cx='22.5' cy='4.5' r='2.8' fill='%23fbf6ea'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+/* Portada: nieve suave, destellos dorados y un arbolito ----------------------- */
+
+.xmas .hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='300' viewBox='0 0 360 300'%3E%3Cpath d='M40 56 Q40 60 44 60 Q40 60 40 64 Q40 60 36 60 Q40 60 40 56 Z' fill='%23d8b46a' opacity='0.9'/%3E%3Cpath d='M300 37 Q300 40 303 40 Q300 40 300 43 Q300 40 297 40 Q300 40 300 37 Z' fill='%23fbf6ea' opacity='0.8'/%3E%3Cpath d='M200 206.5 Q200 210 203.5 210 Q200 210 200 213.5 Q200 210 196.5 210 Q200 210 200 206.5 Z' fill='%23d8b46a' opacity='0.75'/%3E%3Cpath d='M110 257.5 Q110 260 112.5 260 Q110 260 110 262.5 Q110 260 107.5 260 Q110 260 110 257.5 Z' fill='%23fbf6ea' opacity='0.7'/%3E%3Cpath d='M330 246 Q330 250 334 250 Q330 250 330 254 Q330 250 326 250 Q330 250 330 246 Z' fill='%23d8b46a' opacity='0.6'/%3E%3C/svg%3E"),
+    radial-gradient(circle, rgba(255, 255, 255, 0.8) 1.5px, transparent 2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.5) 1px, transparent 1.5px);
+  background-size: 360px 300px, 170px 170px, 120px 120px;
+  background-position: 0 0, 0 0, 50px 70px;
+  animation: xmas-snow 22s linear infinite;
+  opacity: 0.75;
+}
+
+.xmas .hero > .wrap {
+  position: relative;
+  z-index: 1;
+}
+
+.xmas .hero::after {
+  content: "";
+  right: max(16px, calc((100% - 1160px) / 2 - 40px));
+  bottom: 44px;
+  width: 150px;
+  height: 188px;
+  font-size: 0;
+  opacity: 1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 200'%3E%3Crect x='73' y='170' width='14' height='18' rx='2' fill='%236b4226'/%3E%3Cpath d='M80 70 L140 172 H20 Z' fill='%23174f3b'/%3E%3Cpath d='M80 46 L124 128 H36 Z' fill='%231e6b4f'/%3E%3Cpath d='M80 22 L108 86 H52 Z' fill='%2326845f'/%3E%3Cpath d='M46 112 Q82 128 116 104' fill='none' stroke='%23d8b46a' stroke-width='1.6'/%3E%3Cpath d='M34 154 Q84 172 130 146' fill='none' stroke='%23d8b46a' stroke-width='1.6'/%3E%3Cpath d='M60 76 Q82 88 102 70' fill='none' stroke='%23d8b46a' stroke-width='1.4'/%3E%3Ccircle cx='62' cy='92' r='4.2' fill='%238c1d2f'/%3E%3Ccircle cx='60.5' cy='90.5' r='1.2' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='96' cy='86' r='3.6' fill='%23d8b46a'/%3E%3Ccircle cx='94.7' cy='84.7' r='1.0' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='80' cy='106' r='3.8' fill='%23fbf6ea'/%3E%3Ccircle cx='78.7' cy='104.7' r='1.1' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='52' cy='130' r='4.4' fill='%23d8b46a'/%3E%3Ccircle cx='50.5' cy='128.5' r='1.2' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='104' cy='124' r='4.6' fill='%238c1d2f'/%3E%3Ccircle cx='102.4' cy='122.4' r='1.3' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='78' cy='142' r='4' fill='%23d8b46a'/%3E%3Ccircle cx='76.6' cy='140.6' r='1.1' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='40' cy='160' r='4.4' fill='%238c1d2f'/%3E%3Ccircle cx='38.5' cy='158.5' r='1.2' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='118' cy='158' r='4.4' fill='%23fbf6ea'/%3E%3Ccircle cx='116.5' cy='156.5' r='1.2' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='90' cy='164' r='3.6' fill='%238c1d2f'/%3E%3Ccircle cx='88.7' cy='162.7' r='1.0' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='70' cy='60' r='3.2' fill='%23d8b46a'/%3E%3Ccircle cx='68.9' cy='58.9' r='0.9' fill='%23ffffff' opacity='.45'/%3E%3Cpath d='M80.0 3.0 L76.6 11.3 L67.6 12.0 L74.4 17.8 L72.4 26.5 L80.0 21.9 L87.6 26.5 L85.6 17.8 L92.4 12.0 L83.4 11.3 Z' fill='%23d8b46a'/%3E%3Cpath d='M22 34 Q22 40 28 40 Q22 40 22 46 Q22 40 16 40 Q22 40 22 34 Z' fill='%23d8b46a' opacity='0.9'/%3E%3Cpath d='M140 51 Q140 56 145 56 Q140 56 140 61 Q140 56 135 56 Q140 56 140 51 Z' fill='%23fbf6ea' opacity='0.85'/%3E%3Cpath d='M146 106.5 Q146 110 149.5 110 Q146 110 146 113.5 Q146 110 142.5 110 Q146 110 146 106.5 Z' fill='%23d8b46a' opacity='0.8'/%3E%3Cpath d='M12 96.5 Q12 100 15.5 100 Q12 100 12 103.5 Q12 100 8.5 100 Q12 100 12 96.5 Z' fill='%23fbf6ea' opacity='0.7'/%3E%3Cpath d='M132 15 Q132 18 135 18 Q132 18 132 21 Q132 18 129 18 Q132 18 132 15 Z' fill='%23d8b46a' opacity='0.8'/%3E%3Cellipse cx='80' cy='190' rx='56' ry='5' fill='%23ffffff' opacity='.12'/%3E%3C/svg%3E") no-repeat center bottom / contain;
+}
+
+/* En celular y tablet, abajo a la derecha, en el espacio libre bajo «Ver todos». */
+@media (max-width: 859px) {
+  .xmas .hero .wrap {
+    padding-bottom: 92px;
+  }
+
+  .xmas .hero::after {
+    width: 66px;
+    height: 84px;
+    bottom: 6px;
+    right: 16px;
+  }
+}
+
+@keyframes xmas-snow {
+  to {
+    background-position: 0 0, 30px 510px, 80px 480px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas .hero::before {
+    animation: none;
+  }
+}
+
+/* Promociones: una esfera colgando de cada tarjeta ----------------------------- */
+
+.xmas .promo__card {
+  position: relative;
+}
+
+.xmas .promo__card::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: 30px;
+  width: 22px;
+  height: 46px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 46'%3E%3Cpath d='M11 0 V24' stroke='%23d8b46a' stroke-width='1.2'/%3E%3Crect x='8' y='22' width='6' height='4' rx='1' fill='%23d8b46a'/%3E%3Ccircle cx='11' cy='35' r='10' fill='%238c1d2f'/%3E%3Ccircle cx='7.5' cy='31.5' r='2.8' fill='%23ffffff' opacity='.45'/%3E%3Cpath d='M4 33 Q11 37 18 33' fill='none' stroke='%23d8b46a' stroke-width='1.1' opacity='.9'/%3E%3C/svg%3E") no-repeat center top / contain;
+}
+
+.xmas .promo__card:nth-child(3n + 2)::before {
+  right: 54px;
+  height: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 36'%3E%3Cpath d='M11 0 V14' stroke='%23d8b46a' stroke-width='1.2'/%3E%3Crect x='8' y='12' width='6' height='4' rx='1' fill='%23d8b46a'/%3E%3Ccircle cx='11' cy='25' r='10' fill='%231e6b4f'/%3E%3Ccircle cx='7.5' cy='21.5' r='2.8' fill='%23ffffff' opacity='.45'/%3E%3Cpath d='M4 23 Q11 27 18 23' fill='none' stroke='%23d8b46a' stroke-width='1.1' opacity='.9'/%3E%3C/svg%3E");
+}
+
+.xmas .promo__card:nth-child(3n)::before {
+  right: 40px;
+  height: 52px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 52'%3E%3Cpath d='M11 0 V30' stroke='%23d8b46a' stroke-width='1.2'/%3E%3Crect x='8' y='28' width='6' height='4' rx='1' fill='%238c1d2f'/%3E%3Ccircle cx='11' cy='41' r='10' fill='%23d8b46a'/%3E%3Ccircle cx='7.5' cy='37.5' r='2.8' fill='%23ffffff' opacity='.45'/%3E%3Cpath d='M4 39 Q11 43 18 39' fill='none' stroke='%23d8b46a' stroke-width='1.1' opacity='.9'/%3E%3C/svg%3E");
+}
+
+/* Gift cards: cinta vino con filo dorado y moño, lejos del monto ----------------- */
+
+.xmas .gc-product::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--xmas-wine), var(--xmas-wine)) right 16px top 0 / 10px 100% no-repeat,
+    linear-gradient(var(--xmas-gold), var(--xmas-gold)) right 15px top 0 / 12px 100% no-repeat;
+}
+
+.xmas .gc-product::after {
+  content: "";
+  right: 1px;
+  left: auto;
+  top: 8px;
+  width: 40px;
+  height: 27px;
+  font-size: 0;
+  opacity: 1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 30'%3E%3Cpath d='M22 15 C12 2 2 6 6 14 C9 20 18 17 22 15 Z' fill='%238c1d2f' stroke='%23d8b46a' stroke-width='1.2'/%3E%3Cpath d='M22 15 C32 2 42 6 38 14 C35 20 26 17 22 15 Z' fill='%238c1d2f' stroke='%23d8b46a' stroke-width='1.2'/%3E%3Cpath d='M20 16 L14 29 M24 16 L30 29' stroke='%238c1d2f' stroke-width='4'/%3E%3Ccircle cx='22' cy='15' r='4' fill='%23d8b46a'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+.xmas .gc-product > * {
+  position: relative;
+  z-index: 1;
+}
+
+.xmas-tag {
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 4px 11px 4px 8px;
+  border: 1px solid var(--xmas-gold);
+  border-radius: 999px;
+  background: var(--xmas-wine);
+  color: var(--xmas-ivory);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  vertical-align: middle;
+}
+
+.xmas-tag::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10.0 1.5 L7.6 7.2 L1.4 7.7 L6.1 11.8 L4.7 17.8 L10.0 14.6 L15.3 17.8 L13.9 11.8 L18.6 7.7 L12.4 7.2 Z' fill='%23d8b46a'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+/* Arbolitos junto al título de las gift cards ------------------------------------- */
+
+.xmas .gc__intro {
+  position: relative;
+}
+
+.xmas .gc__intro::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -8px;
+  width: 100px;
+  height: 84px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='84' viewBox='0 0 100 84'%3E%3Cg transform='translate(0 28) scale(1.0)'%3E%3Crect x='17' y='46' width='6' height='10' fill='%236b4226'/%3E%3Cpath d='M20 22 L36 48 H4 Z' fill='%23174f3b'/%3E%3Cpath d='M20 13 L32 36 H8 Z' fill='%231e6b4f'/%3E%3Cpath d='M20 5 L28 25 H12 Z' fill='%2326845f'/%3E%3Ccircle cx='14' cy='42' r='1.9' fill='%238c1d2f'/%3E%3Ccircle cx='13.3' cy='41.3' r='0.5' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='26' cy='39' r='1.9' fill='%23d8b46a'/%3E%3Ccircle cx='25.3' cy='38.3' r='0.5' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='19' cy='30' r='1.7' fill='%23fbf6ea'/%3E%3Ccircle cx='18.4' cy='29.4' r='0.5' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='24' cy='24' r='1.5' fill='%238c1d2f'/%3E%3Ccircle cx='23.5' cy='23.5' r='0.4' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='16' cy='20' r='1.4' fill='%23d8b46a'/%3E%3Ccircle cx='15.5' cy='19.5' r='0.4' fill='%23ffffff' opacity='.45'/%3E%3Cpath d='M20.0 -0.1 L18.8 2.8 L15.6 3.1 L18.0 5.1 L17.3 8.2 L20.0 6.6 L22.7 8.2 L22.0 5.1 L24.4 3.1 L21.2 2.8 Z' fill='%23d8b46a'/%3E%3C/g%3E%3Cg transform='translate(40 2) scale(1.45)'%3E%3Crect x='17' y='46' width='6' height='10' fill='%236b4226'/%3E%3Cpath d='M20 22 L36 48 H4 Z' fill='%23174f3b'/%3E%3Cpath d='M20 13 L32 36 H8 Z' fill='%231e6b4f'/%3E%3Cpath d='M20 5 L28 25 H12 Z' fill='%2326845f'/%3E%3Ccircle cx='14' cy='42' r='1.9' fill='%238c1d2f'/%3E%3Ccircle cx='13.3' cy='41.3' r='0.5' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='26' cy='39' r='1.9' fill='%23d8b46a'/%3E%3Ccircle cx='25.3' cy='38.3' r='0.5' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='19' cy='30' r='1.7' fill='%23fbf6ea'/%3E%3Ccircle cx='18.4' cy='29.4' r='0.5' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='24' cy='24' r='1.5' fill='%238c1d2f'/%3E%3Ccircle cx='23.5' cy='23.5' r='0.4' fill='%23ffffff' opacity='.45'/%3E%3Ccircle cx='16' cy='20' r='1.4' fill='%23d8b46a'/%3E%3Ccircle cx='15.5' cy='19.5' r='0.4' fill='%23ffffff' opacity='.45'/%3E%3Cpath d='M20.0 -0.1 L18.8 2.8 L15.6 3.1 L18.0 5.1 L17.3 8.2 L20.0 6.6 L22.7 8.2 L22.0 5.1 L24.4 3.1 L21.2 2.8 Z' fill='%23d8b46a'/%3E%3C/g%3E%3Cpath d='M92 10 Q92 14 96 14 Q92 14 92 18 Q92 14 88 14 Q92 14 92 10 Z' fill='%23d8b46a' opacity='0.9'/%3E%3Cpath d='M6 15 Q6 18 9 18 Q6 18 6 21 Q6 18 3 18 Q6 18 6 15 Z' fill='%23fbf6ea' opacity='0.8'/%3E%3C/svg%3E") no-repeat right top / contain;
+}
+
+@media (max-width: 759px) {
+  .xmas .gc__intro::after {
+    width: 56px;
+    height: 46px;
+    top: 30px;
+  }
+}
+
+/* Pie: «¡Felices fiestas!» -------------------------------------------------------- */
+
+.xmas-wish {
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--xmas-gold);
+}
+
+.xmas-wish::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10.0 1.5 L7.6 7.2 L1.4 7.7 L6.1 11.8 L4.7 17.8 L10.0 14.6 L15.3 17.8 L13.9 11.8 L18.6 7.7 L12.4 7.2 Z' fill='%23d8b46a'/%3E%3C/svg%3E") no-repeat center / contain;
+}

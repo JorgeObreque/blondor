@@ -20,7 +20,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="assets/css/site.css?v=10">
+    <link rel="stylesheet" href="assets/css/site.css?v=11">
+    <!-- Navidad: adornos sobre el diseño de siempre. Después de las fiestas, quitar este link y la clase xmas del body. -->
+    <link rel="stylesheet" href="assets/css/navidad.css?v=8">
 
     <script type="application/ld+json">
     {
@@ -46,7 +48,7 @@
     }
     </script>
 </head>
-<body data-agenda="https://agenda.blondor.cl">
+<body class="xmas" data-agenda="https://agenda.blondor.cl">
 
 <header class="top">
     <div class="wrap">
@@ -153,7 +155,7 @@
     <section class="section band" id="giftcards" aria-labelledby="gc-title">
         <div class="wrap gc">
             <div class="gc__intro">
-                <span class="eyebrow">Gift cards</span>
+                <span class="eyebrow">Gift cards <span class="xmas-only xmas-tag">Regalo de Navidad</span></span>
                 <h2 id="gc-title">Regala Blondor</h2>
                 <p class="gc__lead">Sirve para cualquier servicio y no vence. Si el servicio cuesta menos, queda saldo para la próxima visita. Llega al instante por correo.</p>
             </div>
@@ -277,6 +279,7 @@
         <div>
             <a class="brand" href="#inicio"><img src="assets/img/blondor-mark.png" alt="" width="28" height="37"><span>BLONDOR</span></a>
             <p style="margin-top: 8px">Belleza, cosmética y cuidado personal.</p>
+            <p class="xmas-only xmas-wish">¡Felices fiestas!</p>
         </div>
         <div class="foot__links">
             <a data-wa href="https://wa.me/56966756614?text=Hola%20Blondor%2C%20quiero%20reservar%20una%20hora" target="_blank" rel="noopener">WhatsApp +56 9 6675 6614</a>
