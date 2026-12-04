@@ -28,6 +28,20 @@
     const PROMO = /^promo/;
 
     /**
+     * A promotion: marked as such in the agenda («¿Es promoción?»), or named «Promo…».
+     */
+    function isPromo(service) {
+        return Boolean(service.is_promo) || PROMO.test(normalize(service.name));
+    }
+
+    /**
+     * The landing page of a promotion (the destination of its ads), when it has one.
+     */
+    const PROMO_PAGES = {62: 'promo-corte.html', 69: 'promo-balayage.html'};
+
+    const PROMO_DAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+
+    /**
      * Same lengths as the agenda (App.Utils.HairLength in agenda/assets/js/utils/hair_length.js). "end" is where the
      * hair ends in the figure.
      */
@@ -248,31 +262,215 @@
         });
     }
 
-    function renderPromo(services) {
-        const section = document.getElementById('promo');
-        const button = document.getElementById('promo-book');
-        const promos = services.filter((service) => PROMO.test(normalize(service.name)) && service.price > 0);
-        // La promo destacada es la que trae la página; si ya no está activa, la más barata.
-        const promo = promos.find((service) => String(service.id) === button.dataset.book)
-            || promos.sort((a, b) => a.price - b.price)[0];
+    /**
+     * "Promo corte - masaje capilar - peinado" → "Corte, masaje capilar y peinado"; "Balayage promo (lun a mié)" →
+     * "Balayage" (the days go below the price).
+     */
+    function promoTitle(name) {
+        const clean = String(name || '')
+            .replace(/\([^)]*\)/g, ' ')
+            .replace(/\bpromo(ci[oó]n)?\b/gi, ' ')
+            .replace(/\s+/g, ' ')
+            .replace(/^[\s\-–]+|[\s\-–]+$/g, '');
+        const parts = displayName(clean)
+            .split(/\s+-\s+/)
+            .map((part, index) => (index ? part.toLowerCase() : part));
 
-        if (!promo) {
+        return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' y ' + parts[parts.length - 1] : parts[0];
+    }
+
+    /**
+     * "Solo lunes a miércoles · 3 cupos por día · Dura 3 h".
+     */
+    function promoFine(promo) {
+        const days = (promo.promo_weekdays || []).map(Number).filter((day) => day >= 1 && day <= 7).sort((a, b) => a - b);
+        const consecutive = days.length > 2 && days.every((day, index) => !index || day === days[index - 1] + 1);
+        const daysText = !days.length || days.length === 7
+            ? ''
+            : 'Solo ' + (consecutive
+                ? PROMO_DAYS[days[0] - 1] + ' a ' + PROMO_DAYS[days[days.length - 1] - 1]
+                : days.map((day) => PROMO_DAYS[day - 1]).join(', ').replace(/, ([^,]*)$/, ' y $1'));
+
+        return [
+            daysText,
+            promo.promo_daily_quota ? promo.promo_daily_quota + ' cupos por día' : '',
+            'Dura ' + duration(promo.duration),
+        ].filter(Boolean).join(' · ') + '.';
+    }
+
+    /**
+     * The regular price of a promotion: the price of the service it discounts (the shortest length's when it is
+     * priced by length). Null when the promotion names none or it is not cheaper.
+     */
+    function regularPrice(promo, services) {
+        const regular = promo.promo_regular_service_id
+            ? services.find((service) => service.id === promo.promo_regular_service_id)
+            : null;
+
+        if (!regular) {
+            return null;
+        }
+
+        const prices = (regular.variants || []).map((variant) => Number(variant.price)).filter((price) => price > 0);
+        const price = prices.length ? Math.min(...prices) : Number(regular.price);
+
+        return price > promo.price ? {price, from: prices.length > 1 || regular.price_type === 'from'} : null;
+    }
+
+    function promoCard(promo, services) {
+        const regular = regularPrice(promo, services);
+        const page = PROMO_PAGES[promo.id];
+
+        return `
+            <article class="promo__card">
+                <span class="promo__tag">Promoción</span>
+                <h2>${esc(promoTitle(promo.name))}</h2>
+                <div class="promo__price">
+                    ${regular
+                        ? `<s aria-label="Precio normal ${regular.from ? 'desde ' : ''}${esc(money(regular.price))}">${esc(money(regular.price))}</s>`
+                        : ''}
+                    <strong>${promo.price_type === 'from' ? 'desde ' : ''}${esc(money(promo.price))}</strong>
+                </div>
+                ${regular
+                    ? `<p class="promo__saving">Ahorras ${regular.from ? 'desde ' : ''}${esc(money(regular.price - promo.price))}</p>`
+                    : ''}
+                <p class="promo__fine">${esc(promoFine(promo))}</p>
+                <div class="promo__actions">
+                    <a class="btn btn--blue" data-book="${promo.id}" href="${esc(bookUrl(promo.id))}">Reservar la promo</a>
+                    ${page ? `<a class="promo__more" href="${page}">Ver detalles</a>` : ''}
+                </div>
+            </article>`;
+    }
+
+    /**
+     * The promotion of every visit: two or more services together, a discount on each one that is not a promotion.
+     */
+    function visitCard(rule) {
+        return `
+            <article class="promo__card promo__card--visit">
+                <span class="promo__tag">Promoción</span>
+                <h2>2 o más servicios en la misma visita</h2>
+                <div class="promo__price"><strong>${esc(rule.percent)}% dcto.</strong></div>
+                <p class="promo__saving">En cada servicio que no es promoción</p>
+                <p class="promo__fine">Elige tu primer servicio y, al escoger la hora, toca «Agregar otro servicio». Las promociones mantienen su precio y también cuentan.</p>
+                <div class="promo__actions">
+                    <a class="btn btn--blue" href="${esc(bookUrl())}">Reservar</a>
+                </div>
+            </article>`;
+    }
+
+    /**
+     * Promotions carousel: one card per promotion of the agenda (the featured one first, then the cheapest) and the
+     * card of the visits with several services. Swipe on the phone; dots and arrows to move between the cards.
+     */
+    function renderPromo(services, rule) {
+        const section = document.getElementById('promo');
+        const track = document.getElementById('promo-track');
+        const featured = Number(section.dataset.featured);
+        const promos = services
+            .filter((service) => isPromo(service) && service.price > 0)
+            .sort((a, b) => (b.id === featured) - (a.id === featured) || a.price - b.price);
+
+        const cards = promos.map((promo) => promoCard(promo, services));
+
+        if (rule && rule.online && Number(rule.percent) > 0) {
+            cards.push(visitCard(rule));
+        }
+
+        if (!cards.length) {
             section.hidden = true;
             return;
         }
 
-        // "Promo corte - masaje capilar - peinado" → "Corte, masaje capilar y peinado".
-        const parts = displayName(promo.name.replace(/^promo(ci[oó]n)?\s*/i, ''))
-            .split(/\s+-\s+/)
-            .map((part, index) => (index ? part.toLowerCase() : part));
-        const title = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' y ' + parts[parts.length - 1] : parts[0];
+        track.innerHTML = cards.join('');
+        track.classList.toggle('promo__track--single', cards.length === 1);
 
-        document.getElementById('promo-title').textContent = title;
-        document.getElementById('promo-price').textContent = (promo.price_type === 'from' ? 'desde ' : '') + money(promo.price);
-        document.getElementById('promo-fine').textContent = 'Dura ' + duration(promo.duration) + '.';
+        Array.from(track.children).forEach((card, index) => {
+            card.setAttribute('role', 'group');
+            card.setAttribute('aria-roledescription', 'diapositiva');
+            card.setAttribute('aria-label', (index + 1) + ' de ' + cards.length);
+        });
 
-        button.dataset.book = promo.id;
-        button.href = bookUrl(promo.id);
+        setupPromoCarousel(cards.length);
+    }
+
+    function setupPromoCarousel(count) {
+        const track = document.getElementById('promo-track');
+        const nav = document.getElementById('promo-nav');
+        const dots = document.getElementById('promo-dots');
+
+        nav.hidden = count < 2;
+
+        if (count < 2) {
+            return;
+        }
+
+        dots.innerHTML = Array.from({length: count}, (item, index) =>
+            `<button type="button" class="promo__dot" data-promo-index="${index}" aria-label="Promoción ${index + 1} de ${count}"></button>`,
+        ).join('');
+
+        const cards = () => Array.from(track.children);
+
+        // The card whose left edge is closest to the start of the track.
+        const current = () => {
+            const left = track.getBoundingClientRect().left;
+            let best = 0;
+            let distance = Infinity;
+
+            cards().forEach((card, index) => {
+                const gap = Math.abs(card.getBoundingClientRect().left - left - parseFloat(getComputedStyle(track).paddingLeft));
+
+                if (gap < distance) {
+                    distance = gap;
+                    best = index;
+                }
+            });
+
+            return best;
+        };
+
+        const go = (index) => {
+            const card = cards()[Math.max(0, Math.min(count - 1, index))];
+            const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+            track.scrollTo({left: card.offsetLeft - track.firstElementChild.offsetLeft, behavior});
+        };
+
+        const update = () => {
+            const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+            // At the end the last card is the one in view, even when two cards fit side by side.
+            const index = atEnd && track.scrollLeft > 4 ? count - 1 : current();
+
+            dots.querySelectorAll('.promo__dot').forEach((dot, i) => {
+                dot.setAttribute('aria-current', String(i === index));
+            });
+
+            nav.querySelector('[data-promo-step="-1"]').disabled = track.scrollLeft <= 4;
+            nav.querySelector('[data-promo-step="1"]').disabled = atEnd;
+        };
+
+        let frame = null;
+
+        track.addEventListener('scroll', () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(update);
+        }, {passive: true});
+
+        window.addEventListener('resize', update);
+
+        dots.addEventListener('click', (event) => {
+            const dot = event.target.closest('[data-promo-index]');
+
+            if (dot) {
+                go(Number(dot.dataset.promoIndex));
+            }
+        });
+
+        nav.querySelectorAll('[data-promo-step]').forEach((button) => {
+            button.addEventListener('click', () => go(current() + Number(button.dataset.promoStep)));
+        });
+
+        update();
     }
 
     /**
@@ -369,7 +567,7 @@
         const groups = FAMILIES.map((family) => ({
             family,
             items: services
-                .filter((service) => !PROMO.test(normalize(service.name)))
+                .filter((service) => !isPromo(service))
                 .filter((service) => FAMILIES.find((candidate) => candidate.test.test(normalize(service.name))) === family)
                 .sort((a, b) => displayName(a.name).localeCompare(displayName(b.name), 'es')),
         })).filter((group) => group.items.length);
@@ -424,6 +622,11 @@
     }
 
     async function loadCatalog() {
+        // Blondor: the promotion of the visits with several services (the carousel works without it).
+        const visitRule = fetch(AGENDA + '/index.php/public_catalog/visit_rule', {credentials: 'omit'})
+            .then((response) => (response.ok ? response.json() : null))
+            .catch(() => null);
+
         try {
             const response = await fetch(AGENDA + '/index.php/public_catalog', {credentials: 'omit'});
 
@@ -433,8 +636,8 @@
 
             const services = await response.json();
 
-            renderPromo(services);
             renderServices(services);
+            renderPromo(services, await visitRule);
         } catch (error) {
             renderFallback();
         }

@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="assets/css/site.css?v=8">
+    <link rel="stylesheet" href="assets/css/site.css?v=9">
 
     <script type="application/ld+json">
     {
@@ -118,15 +118,24 @@
         <span class="lb__count" id="lb-count" aria-live="polite"></span>
     </dialog>
 
-    <!-- La promo destacada es la de data-book; nombre y precio se completan desde la agenda. Si no hay promoción activa, se oculta. -->
-    <section class="promo" id="promo" aria-labelledby="promo-title">
+    <!-- Promociones: una tarjeta por promoción activa de la agenda (la de data-featured primero) y la de 2 o más
+         servicios. Se arman desde la agenda (public_catalog); la tarjeta de abajo es el respaldo si la agenda no
+         responde. Sin promociones, la sección se oculta. -->
+    <section class="promo" id="promo" aria-label="Promociones" aria-roledescription="carrusel" data-featured="62">
         <div class="wrap">
-            <div class="promo__card">
-                <span class="promo__tag">Promoción</span>
-                <h2 id="promo-title">Corte, masaje capilar y peinado</h2>
-                <div class="promo__price"><strong id="promo-price">$27.990</strong></div>
-                <p class="promo__fine" id="promo-fine">Dura 1 h 20 min.</p>
-                <a class="btn btn--blue" id="promo-book" data-book="62" href="https://agenda.blondor.cl/index.php/booking?service=62">Reservar la promo</a>
+            <div class="promo__track" id="promo-track">
+                <article class="promo__card">
+                    <span class="promo__tag">Promoción</span>
+                    <h2>Corte, masaje capilar y peinado</h2>
+                    <div class="promo__price"><strong>$27.990</strong></div>
+                    <p class="promo__fine">Dura 1 h 20 min.</p>
+                    <a class="btn btn--blue" data-book="62" href="https://agenda.blondor.cl/index.php/booking?service=62">Reservar la promo</a>
+                </article>
+            </div>
+            <div class="promo__nav" id="promo-nav" hidden>
+                <button type="button" class="promo__arrow" data-promo-step="-1" aria-label="Promoción anterior">‹</button>
+                <div class="promo__dots" id="promo-dots"></div>
+                <button type="button" class="promo__arrow" data-promo-step="1" aria-label="Promoción siguiente">›</button>
             </div>
         </div>
     </section>
@@ -285,6 +294,6 @@
     </a>
 </div>
 
-<script src="assets/js/site.js?v=14" defer></script>
+<script src="assets/js/site.js?v=15" defer></script>
 </body>
 </html>

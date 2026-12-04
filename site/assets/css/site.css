@@ -712,19 +712,50 @@ p {
   margin-top: -20px;
 }
 
+/* Carrusel de promociones: en el celular una tarjeta por pantalla y se asoma la siguiente; en pantallas anchas,
+   dos lado a lado. Se desliza con el dedo, los puntos o las flechas. */
+.promo__track {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: max(16px, env(safe-area-inset-left, 0px));
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding: 2px max(16px, env(safe-area-inset-left, 0px)) 26px;
+  scrollbar-width: none;
+}
+
+.promo__track::-webkit-scrollbar {
+  display: none;
+}
+
 .promo__card {
-  display: grid;
+  flex: 0 0 86%;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
   padding: 24px;
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 14px 30px rgba(15, 82, 137, 0.18);
+  box-shadow: 0 12px 24px rgba(15, 82, 137, 0.16);
+}
+
+.promo__track--single .promo__card {
+  flex-basis: 100%;
+}
+
+@media (min-width: 760px) {
+  .promo__card {
+    flex-basis: calc((100% - 12px) / 2 - 8px);
+  }
 }
 
 .promo__tag {
-  justify-self: start;
   padding: 6px 10px;
   border-radius: 999px;
   background: #0f5289;
@@ -747,6 +778,11 @@ p {
   gap: 12px;
 }
 
+.promo__price s {
+  font-size: 18px;
+  color: var(--muted);
+}
+
 .promo__price strong {
   font-family: var(--font-display);
   font-size: 44px;
@@ -755,13 +791,109 @@ p {
   color: var(--price);
 }
 
-.promo__card .btn {
-  justify-self: start;
+.promo__saving {
+  margin-top: -4px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--price);
 }
 
 .promo__fine {
   font-size: 12px;
   color: var(--muted);
+}
+
+.promo__actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.promo__more {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--price);
+}
+
+.promo__nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: -14px;
+}
+
+.promo__nav[hidden] {
+  display: none;
+}
+
+.promo__dots {
+  display: flex;
+  gap: 2px;
+}
+
+/* Puntos chicos a la vista, con un área de toque de 32 px. */
+.promo__dot {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.promo__dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.promo__dot[aria-current="true"]::before {
+  width: 22px;
+  background: var(--price);
+}
+
+.promo__arrow {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--price);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.promo__arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* En el celular se desliza con el dedo: las flechas sobran. */
+@media (hover: none) and (pointer: coarse) {
+  .promo__arrow {
+    display: none;
+  }
+}
+
+.promo__dot:focus-visible,
+.promo__arrow:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo__dot::before {
+    transition: none;
+  }
 }
 
 /* Servicios -------------------------------------------------------------------- */
@@ -1483,15 +1615,7 @@ p {
   }
 
   .promo__card {
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    padding: 28px 36px;
-  }
-
-  .promo__card .btn {
-    grid-row: 1 / span 4;
-    grid-column: 2;
-    align-self: center;
+    padding: 28px 32px;
   }
 
   .owner {

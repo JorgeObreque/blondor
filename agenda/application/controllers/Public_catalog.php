@@ -28,6 +28,7 @@ class Public_catalog extends EA_Controller
 
     /**
      * GET public_catalog: [{id, name, duration, price, price_type, is_promo, promo_weekdays, promo_daily_quota,
+     * promo_regular_service_id,
      * variants: [{hair_length, label, price, duration}]}]
      * de los servicios reservables online.
      */
@@ -69,6 +70,10 @@ class Public_catalog extends EA_Controller
                     'promo_daily_quota' => !empty($service['is_promo'])
                         ? $this->availability->promo_rules($service)['daily_quota']
                         : null,
+                    // Blondor: the regular service of a promotion (its price is shown struck through).
+                    'promo_regular_service_id' => !empty($service['is_promo']) && !empty($service['promo_regular_service_id'])
+                        ? (int) $service['promo_regular_service_id']
+                        : null,
                     'variants' => array_map(
                         fn($variant) => [
                             'hair_length' => $variant['hair_length'],
@@ -82,6 +87,30 @@ class Public_catalog extends EA_Controller
             }
 
             json_response($services);
+        } catch (Throwable $e) {
+            json_exception($e);
+        }
+    }
+
+    /**
+     * GET public_catalog/visit_rule: {percent, online}
+     *
+     * Blondor: the discount of a visit with two or more services (each service that is not a promotion) and whether
+     * clients can book several services online, for the promotions of the site.
+     */
+    public function visit_rule(): void
+    {
+        try {
+            $this->allow_site();
+
+            header('Cache-Control: public, max-age=300');
+
+            $this->load->library('visit_services');
+
+            json_response([
+                'percent' => $this->visit_services->percent(),
+                'online' => $this->visit_services->online_enabled(),
+            ]);
         } catch (Throwable $e) {
             json_exception($e);
         }
