@@ -1984,3 +1984,113 @@ body:has(#agenda-page) #footer {
 .online-error[hidden] {
   display: none;
 }
+
+/* Blondor: visita con varios servicios (10% dcto. en los que no son promoción) ---------------- */
+
+.wizard-visit,
+.detail-visit {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ag-line);
+  border-radius: var(--ag-radius);
+  background: var(--ag-surface);
+}
+
+.wizard-visit li,
+.detail-visit li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px 8px 12px;
+  font-size: 15px;
+}
+
+.wizard-visit li + li,
+.detail-visit li + li {
+  border-top: 1px solid var(--ag-line-2);
+}
+
+.wizard-visit small,
+.detail-visit small {
+  color: var(--ag-warn);
+  font-weight: 700;
+}
+
+.wizard-visit__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.wizard-visit__price {
+  white-space: nowrap;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wizard-visit s,
+.detail-visit s {
+  color: var(--ag-muted);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.wizard-visit__remove {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ag-muted);
+  display: grid;
+  place-items: center;
+}
+
+.wizard-visit__remove svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+}
+
+.wizard-visit__totals {
+  margin: 6px 2px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wizard-visit__off,
+.detail-visit__off {
+  color: var(--ag-warn);
+  font-weight: 800;
+}
+
+.wizard-visit__totals strong {
+  margin-left: auto;
+}
+
+.wizard-visit__paid {
+  margin: 6px 2px 0;
+  color: var(--ag-ok);
+  font-weight: 700;
+}
+
+.detail-visit {
+  margin-top: 8px;
+}
+
+.detail-visit li {
+  justify-content: space-between;
+  padding-right: 12px;
+  font-size: 14px;
+}
+
+.detail-add-service {
+  min-height: 36px;
+  margin-top: 2px;
+}

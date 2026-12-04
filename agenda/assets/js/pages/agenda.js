@@ -34,6 +34,9 @@ App.Pages.Agenda = (function () {
     const services = vars('agenda_services') || [];
     const categories = vars('agenda_categories') || [];
     const companyName = vars('company_name') || 'Blondor';
+    // Blondor: visits with several services (10% off the ones that are not a promotion).
+    const VisitPricing = App.Utils.VisitPricing;
+    const MULTI_PERCENT = Number(vars('multi_service_discount_percent')) || 0;
 
     const STATUS_LABELS = {
         'Agendado': 'Por confirmar',
@@ -251,15 +254,84 @@ App.Pages.Agenda = (function () {
 
         const value = money(item.price);
 
+        if (item.visit) {
+            return value && !item.visit.price_exact ? 'desde ' + value : value;
+        }
+
         return value && item.price_type === 'from' && !item.hair_length ? 'desde ' + value : value;
     }
 
     /**
-     * The service of the wizard as it is booked: with the price and duration of the chosen hair length.
+     * The services of the wizard's visit: the main one first, then the added ones.
      */
-    function bookedService() {
-        const item = service(wizard.serviceId);
-        const variant = item && (item.variants || []).find((entry) => entry.hair_length === wizard.hairLength);
+    function visitIds() {
+        return wizard ? [wizard.serviceId, ...(wizard.extras || [])].filter(Boolean) : [];
+    }
+
+    /**
+     * The hair lengths the visit can have: those every service priced by length offers ([{hair_length, label, …}]).
+     */
+    function visitLengths(ids = visitIds()) {
+        const priced = ids.map(service).filter((item) => item && item.variants && item.variants.length);
+
+        if (!priced.length) {
+            return [];
+        }
+
+        return priced[0].variants.filter((variant) =>
+            priced.every((item) => item.variants.some((entry) => entry.hair_length === variant.hair_length)),
+        );
+    }
+
+    /**
+     * The price of the visit with the rule of the server (10% off each service that is not a promotion).
+     */
+    function visitQuote(length, ids = visitIds()) {
+        const items = ids
+            .map(service)
+            .filter(Boolean)
+            .map((item) => {
+                const variant = (item.variants || []).find((entry) => entry.hair_length === length);
+
+                return {
+                    id: item.id,
+                    name: item.name,
+                    price: variant ? variant.price : item.price,
+                    duration: variant ? variant.duration || item.duration : item.duration,
+                    price_type: item.price_type,
+                    is_promo: item.is_promo,
+                    hair_length: variant ? variant.hair_length : null,
+                    has_variants: Boolean(item.variants && item.variants.length),
+                };
+            });
+
+        return VisitPricing.quote(items, MULTI_PERCENT);
+    }
+
+    /**
+     * The service of the wizard as it is booked: with the price and duration of the chosen hair length. A visit with
+     * several services: the main service carrying the names, the total with the discount and the summed durations.
+     */
+    function bookedService(length = wizard.hairLength) {
+        const ids = visitIds();
+        const item = service(ids[0]);
+
+        if (ids.length > 1 && item) {
+            const quote = visitQuote(length, ids);
+            const variant = visitLengths(ids).find((entry) => entry.hair_length === length);
+
+            return {
+                ...item,
+                name: quote.label + (variant ? ' · ' + variant.label : ''),
+                variants: [],
+                hair_length: variant ? variant.hair_length : null,
+                price: quote.total,
+                duration: quote.duration,
+                visit: quote,
+            };
+        }
+
+        const variant = item && (item.variants || []).find((entry) => entry.hair_length === length);
 
         if (!variant) {
             return item;
@@ -276,9 +348,48 @@ App.Pages.Agenda = (function () {
     }
 
     function needsLength() {
-        const item = service(wizard.serviceId);
+        const priced = visitIds().map(service).filter((item) => item && item.variants && item.variants.length);
 
-        return Boolean(item && item.variants && item.variants.length && !bookedService().hair_length);
+        return priced.length > 0 && !visitLengths().some((variant) => variant.hair_length === wizard.hairLength);
+    }
+
+    /**
+     * Whether an appointment already has money on it (a paid deposit, a paid service or a case under review).
+     */
+    function isPaid(item) {
+        const payment = (item && item.payment) || {};
+
+        return Number(payment.paid) > 0 || ['deposit_paid', 'paid', 'attention'].includes(payment.status);
+    }
+
+    /**
+     * A paid appointment whose services change: what was paid stays and the balance is the new total minus it.
+     * Null when nothing changes or the appointment has no money on it.
+     */
+    function paidChange() {
+        const item = wizard && wizard.reschedule;
+
+        if (!item || !isPaid(item)) {
+            return null;
+        }
+
+        const before = (item.service_ids && item.service_ids.length ? item.service_ids : [item.service_id]).join(',');
+        const changed = before !== visitIds().join(',') || (item.hair_length || null) !== (wizard.hairLength || null);
+
+        if (!changed) {
+            return null;
+        }
+
+        const svc = bookedService();
+        const paid = Number(item.payment.paid) || 0;
+        const exact = svc.visit ? svc.visit.price_exact : svc.price_type !== 'from' || Boolean(svc.hair_length);
+
+        return {
+            paid,
+            total: svc.price,
+            due: exact ? svc.price - paid : null,
+            review: item.payment.status === 'attention',
+        };
     }
 
     function dayLabel(value, long = false) {
@@ -652,7 +763,10 @@ App.Pages.Agenda = (function () {
         const reschedule = options.reschedule || null;
 
         wizard = {
-            step: reschedule ? 3 : options.customer ? 2 : 1,
+            step: options.adding ? 2 : reschedule ? 3 : options.customer ? 2 : 1,
+            // Blondor: the other services of the visit and whether step 2 adds one (instead of choosing the main one).
+            extras: reschedule && reschedule.service_ids ? reschedule.service_ids.slice(1) : [],
+            adding: Boolean(options.adding),
             customer: reschedule
                 ? {id: reschedule.customer_id, name: reschedule.customer_name, phone_number: reschedule.phone_number}
                 : options.customer || null,
@@ -677,7 +791,7 @@ App.Pages.Agenda = (function () {
             wizard.date = today();
         }
 
-        $('#wizard-title').text(reschedule ? 'Reagendar cita' : 'Nueva cita');
+        $('#wizard-title').text(options.adding ? 'Agregar servicio' : reschedule ? 'Reagendar cita' : 'Nueva cita');
         openSheet($wizard);
         renderWizard();
     }
@@ -883,9 +997,20 @@ App.Pages.Agenda = (function () {
 
     function renderServiceStep() {
         const prov = provider(state.providerId);
-        const allowed = services.filter((item) => !prov || prov.services.includes(item.id));
+        const adding = wizard.adding;
+        const chosen = visitIds();
+        const allowed = services.filter(
+            (item) =>
+                (!prov || prov.services.includes(item.id)) &&
+                // Adding: not twice, and with a hair length in common with the visit.
+                (!adding ||
+                    (!chosen.includes(item.id) &&
+                        (!(item.variants || []).length ||
+                            !chosen.some((id) => (service(id)?.variants || []).length) ||
+                            visitLengths([...chosen, item.id]).length > 0))),
+        );
         const usedCategories = categories.filter((category) => allowed.some((item) => item.category_id === category.id));
-        const fav = service(wizard.customer && wizard.customer.favorite_service_id);
+        const fav = adding ? null : service(wizard.customer && wizard.customer.favorite_service_id);
 
         if (!wizard.categoryId || !usedCategories.some((category) => category.id === wizard.categoryId)) {
             wizard.categoryId = (fav && fav.category_id) || (usedCategories[0] && usedCategories[0].id) || null;
@@ -895,7 +1020,10 @@ App.Pages.Agenda = (function () {
         const firstName = wizard.customer ? wizard.customer.first_name || wizard.customer.name.split(' ')[0] : '';
 
         $wizardBody.html(`
-            <h2>¿Qué se va a hacer?</h2>
+            <h2>${adding ? 'Agregar otro servicio' : '¿Qué se va a hacer?'}</h2>
+            ${adding && MULTI_PERCENT
+                ? `<p class="wizard-hint">${MULTI_PERCENT}% dcto. en los servicios que no son promoción.</p>`
+                : ''}
             ${
                 fav && allowed.includes(fav)
                     ? `<button type="button" class="wizard-favorite" data-service-id="${fav.id}">
@@ -922,7 +1050,9 @@ App.Pages.Agenda = (function () {
                         <button type="button" class="wizard-option wizard-option--line" data-service-id="${item.id}">
                             <span class="wizard-option__text">
                                 <span class="wizard-option__title">${esc(item.name)}</span>
-                                <span class="wizard-option__sub">${duration(item.duration)}</span>
+                                <span class="wizard-option__sub">${duration(item.duration)}${
+                                    adding ? (item.is_promo ? ' · promoción' : MULTI_PERCENT ? ' · −' + MULTI_PERCENT + '%' : '') : ''
+                                }</span>
                             </span>
                             ${
                                 servicePrice(item)
@@ -939,9 +1069,66 @@ App.Pages.Agenda = (function () {
 
     // Step 3: time.
 
+    /**
+     * Blondor: the services of the visit (each one with its price and a button to remove it), the discount, the total
+     * and «Agregar servicio». For a paid appointment, what was paid and the new balance.
+     */
+    function visitBlock() {
+        const ids = visitIds();
+        const change = paidChange();
+        const lengthReady = !needsLength();
+        const quote = visitQuote(wizard.hairLength, ids);
+        const total = servicePrice(bookedService());
+
+        const lines = ids.length > 1
+            ? `<ul class="wizard-visit">
+                   ${quote.lines
+                       .map(
+                           (line) => `
+                       <li>
+                           <span class="wizard-visit__name">${esc(line.service_name)}${line.is_promo ? ' <small>promoción</small>' : ''}</span>
+                           <span class="wizard-visit__price">
+                               ${lengthReady && line.discount_amount ? `<s>${money(line.list_price)}</s>` : ''}
+                               ${lengthReady ? money(line.price) || '' : ''}
+                           </span>
+                           <button type="button" class="wizard-visit__remove" data-remove-service="${line.id_services}"
+                                   aria-label="Quitar ${esc(line.service_name)}">${ICONS.close}</button>
+                       </li>`,
+                       )
+                       .join('')}
+               </ul>
+               ${lengthReady
+                   ? `<p class="wizard-visit__totals">
+                          ${quote.discount_total ? `<span class="wizard-visit__off">${MULTI_PERCENT}% dcto. −${money(quote.discount_total)}</span>` : ''}
+                          <strong>Total ${total || ''}</strong>
+                      </p>`
+                   : ''}`
+            : '';
+
+        const money_ = change && lengthReady
+            ? change.review
+                ? '<div class="agenda-error">Esta cita tiene un pago en revisión: no se pueden cambiar sus servicios todavía.</div>'
+                : change.due !== null && change.due < 0
+                  ? `<div class="agenda-error">Ya pagó ${money(change.paid)}: el nuevo total queda bajo lo pagado. Esa diferencia se gestiona a mano.</div>`
+                  : `<p class="wizard-visit__paid">Ya pagó ${money(change.paid)} · ${
+                        change.due === null ? 'el saldo se confirma en el salón' : change.due > 0 ? 'saldo ' + money(change.due) : 'queda todo pagado'
+                    }</p>`
+            : '';
+
+        return `
+            ${ids.length > 1 ? '<h2>Servicios</h2>' : ''}
+            ${lines}
+            ${money_}
+            ${ids.length < VisitPricing.MAX_SERVICES
+                ? `<button type="button" class="wizard-link" id="wizard-add-service">+ Agregar servicio${
+                      MULTI_PERCENT ? ` · ${MULTI_PERCENT}% dcto.` : ''
+                  }</button>`
+                : ''}`;
+    }
+
     function renderTimeStep() {
         const svc = bookedService();
-        const variants = service(wizard.serviceId).variants || [];
+        const variants = visitLengths();
         const dates = [0, 1, 2, 3].map((offset) => addDays(today(), offset));
 
         if (!dates.includes(wizard.date)) {
@@ -949,6 +1136,7 @@ App.Pages.Agenda = (function () {
         }
 
         $wizardBody.html(`
+            ${visitBlock()}
             ${
                 variants.length
                     ? `<h2>¿Qué largo tiene?</h2>
@@ -958,7 +1146,7 @@ App.Pages.Agenda = (function () {
                                    (variant) => `
                                <button type="button" role="radio" class="wizard-tab" data-hair-length="${variant.hair_length}"
                                        aria-checked="${variant.hair_length === wizard.hairLength}"
-                                       aria-selected="${variant.hair_length === wizard.hairLength}">${esc(variant.label)} · ${money(variant.price)}</button>`,
+                                       aria-selected="${variant.hair_length === wizard.hairLength}">${esc(variant.label)} · ${servicePrice(bookedService(variant.hair_length)) || ''}</button>`,
                                )
                                .join('')}
                        </div>
@@ -1005,7 +1193,7 @@ App.Pages.Agenda = (function () {
     }
 
     function loadHours() {
-        const key = wizard.date + '|' + wizard.serviceId + '|' + (wizard.hairLength || '');
+        const key = wizard.date + '|' + visitIds().join(',') + '|' + (wizard.hairLength || '');
         wizard.hoursKey = key;
 
         if (needsLength()) {
@@ -1021,6 +1209,7 @@ App.Pages.Agenda = (function () {
             state.providerId,
             wizard.reschedule ? wizard.reschedule.id : null,
             wizard.hairLength,
+            visitIds().length > 1 ? visitIds() : null,
         )
             .then((response) => {
                 if (!wizard || wizard.hoursKey !== key) {
@@ -1084,11 +1273,14 @@ App.Pages.Agenda = (function () {
 
         const end = fromMinutes(minutes(wizard.hour) + svc.duration);
         const prov = provider(state.providerId);
+        const change = paidChange();
+        const blocked = Boolean(change && (change.review || (change.due !== null && change.due < 0)));
         const label = wizard.saving
             ? '<span class="agenda-spinner" aria-hidden="true"></span> Guardando…'
             : wizard.error
               ? 'Reintentar'
               : `${ICONS.check} ${wizard.reschedule ? 'Confirmar cambio' : 'Confirmar cita'}`;
+
 
         $wizardFooter
             .prop('hidden', false)
@@ -1101,7 +1293,8 @@ App.Pages.Agenda = (function () {
                     <div class="wizard-summary__title">${servicePrice(svc) || ''}</div>
                 </div>
                 ${wizard.error ? `<div class="agenda-error" role="alert">No se guardó: ${esc(wizard.error)}</div>` : ''}
-                <button type="button" class="agenda-primary" id="wizard-confirm" ${wizard.saving ? 'disabled' : ''}>${label}</button>`,
+                ${change && !blocked ? `<div class="wizard-summary__sub">Ya pagó ${money(change.paid)}${change.due !== null ? ' · saldo ' + (money(change.due) || '$0') : ''}</div>` : ''}
+                <button type="button" class="agenda-primary" id="wizard-confirm" ${wizard.saving || blocked ? 'disabled' : ''}>${label}</button>`,
             );
     }
 
@@ -1120,6 +1313,11 @@ App.Pages.Agenda = (function () {
             start: wizard.date + ' ' + wizard.hour,
             notes: wizard.notes,
         };
+
+        // Blondor: a visit with several services (the main one first). One service is sent as always.
+        if (visitIds().length > 1) {
+            appointment.services = visitIds();
+        }
         const customer = wizard.customer.id ? {id: wizard.customer.id} : wizard.newCustomer;
         const key = JSON.stringify([appointment, customer, wizard.force]);
 
@@ -1143,7 +1341,7 @@ App.Pages.Agenda = (function () {
                 wizard.saving = false;
 
                 if (response.success) {
-                    saved(response.appointment, !wizard.reschedule);
+                    saved(response.appointment, !wizard.reschedule, wizard.changedServices);
                     return;
                 }
 
@@ -1161,7 +1359,7 @@ App.Pages.Agenda = (function () {
             });
     }
 
-    function saved(appointment, isNew) {
+    function saved(appointment, isNew, changedServices = false) {
         closeWizard();
 
         state.highlightId = appointment.id;
@@ -1169,7 +1367,7 @@ App.Pages.Agenda = (function () {
 
         loadDay().then(() => openDetail(appointment));
 
-        toast(isNew ? 'Cita guardada' : 'Cita reagendada', {
+        toast(isNew ? 'Cita guardada' : changedServices ? 'Cita actualizada' : 'Cita reagendada', {
             action: isNew
                 ? {
                       label: 'Deshacer',
@@ -1435,6 +1633,31 @@ App.Pages.Agenda = (function () {
         return `<span class="agenda-card__paid">${esc(parts.join(' · '))}</span>`;
     }
 
+    /**
+     * Blondor: each service of a visit with its price («Botox capilar $56.990 → $51.290») and the discount.
+     */
+    function visitLines(item) {
+        const lines = (item && item.services) || [];
+
+        if (lines.length < 2) {
+            return '';
+        }
+
+        return `
+            <ul class="detail-visit">
+                ${lines
+                    .map(
+                        (line) => `
+                    <li>
+                        <span>${esc(line.name)}${line.is_promo ? ' <small>promoción</small>' : ''}</span>
+                        <span>${line.discount_amount ? `<s>${money(line.list_price)}</s> ` : ''}${money(line.price) || ''}</span>
+                    </li>`,
+                    )
+                    .join('')}
+                ${item.discount ? `<li class="detail-visit__off"><span>Dcto. por ${lines.length} servicios</span><span>−${money(item.discount)}</span></li>` : ''}
+            </ul>`;
+    }
+
     function whatsappText(item) {
         const first = (item.customer_name || '').split(' ')[0];
         const date = item.start.substring(0, 10);
@@ -1456,7 +1679,9 @@ App.Pages.Agenda = (function () {
                         <button type="button" class="detail-name" id="detail-profile">${esc(item.customer_name)} ${ICONS.chevron}</button>
                     </h2>
                     <div class="detail-sub">${esc(item.service_name || 'Servicio')}${money(item.price) ? ' · ' + money(item.price) : ''}</div>
+                    ${visitLines(item)}
                     ${paymentLine(item)}
+                    <button type="button" class="wizard-link detail-add-service" id="detail-add-service">+ Agregar servicio</button>
                     <div class="detail-when">
                         <span class="detail-when__day">${esc(dayLabel(date, true))}</span>
                         <span class="detail-when__label">Hora de inicio</span>
@@ -2530,6 +2755,11 @@ App.Pages.Agenda = (function () {
             if (wizard.step === 1 && wizard.creating) {
                 wizard.creating = false;
                 renderWizard();
+            } else if (wizard.adding) {
+                // Blondor: back from «Agregar otro servicio» to the time step.
+                wizard.adding = false;
+                wizard.step = 3;
+                renderWizard();
             } else if (wizard.step === 1 || (wizard.reschedule && wizard.step === 3)) {
                 closeWizard();
             } else {
@@ -2567,14 +2797,59 @@ App.Pages.Agenda = (function () {
         $wizardBody.on('click', '[data-service-id]', (event) => {
             const serviceId = Number($(event.currentTarget).data('service-id'));
 
-            if (serviceId !== wizard.serviceId) {
+            if (wizard.adding) {
+                // Blondor: one more service in the visit.
+                if (!visitIds().includes(serviceId)) {
+                    wizard.extras.push(serviceId);
+                    wizard.changedServices = true;
+                }
+
+                wizard.adding = false;
+            } else {
+                if (serviceId !== wizard.serviceId) {
+                    wizard.changedServices = true;
+                }
+
+                wizard.serviceId = serviceId;
+                wizard.extras = wizard.extras.filter((id) => id !== serviceId);
+            }
+
+            if (!visitLengths().some((variant) => variant.hair_length === wizard.hairLength)) {
                 wizard.hairLength = null;
             }
 
-            wizard.serviceId = serviceId;
             wizard.force = {};
             wizard.step = 3;
             renderWizard();
+        });
+
+        $wizardBody.on('click', '#wizard-add-service', () => {
+            wizard.notes = ($('#wizard-notes').val() || '').trim();
+            wizard.adding = true;
+            wizard.step = 2;
+            renderWizard();
+        });
+
+        $wizardBody.on('click', '[data-remove-service]', (event) => {
+            const serviceId = Number($(event.currentTarget).data('remove-service'));
+
+            wizard.notes = ($('#wizard-notes').val() || '').trim();
+
+            if (serviceId === wizard.serviceId) {
+                wizard.serviceId = wizard.extras.shift() || wizard.serviceId;
+            } else {
+                wizard.extras = wizard.extras.filter((id) => id !== serviceId);
+            }
+
+            if (!visitLengths().length) {
+                wizard.hairLength = null;
+            }
+
+            wizard.changedServices = true;
+            wizard.force = {};
+            wizard.error = null;
+            renderSteps();
+            renderTimeStep();
         });
 
         $wizardBody.on('click', '[data-hair-length]', (event) => {
@@ -2754,6 +3029,13 @@ App.Pages.Agenda = (function () {
             const item = $detail.data('appointment');
             closeSheet($detail);
             setTimeout(() => openWizard({reschedule: item}), 0);
+        });
+
+        // Blondor: add a service to the visit, at the same time when it still fits.
+        $detail.on('click', '#detail-add-service', () => {
+            const item = $detail.data('appointment');
+            closeSheet($detail);
+            setTimeout(() => openWizard({reschedule: item, adding: true, hour: hm(item.start)}), 0);
         });
 
         $backdrop.on('click', () => {

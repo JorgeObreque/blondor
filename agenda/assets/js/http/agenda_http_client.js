@@ -65,10 +65,12 @@ App.Http.Agenda = (function () {
         return post('agenda/day', {date, provider_id: providerId});
     }
 
-    function availableHours(date, serviceId, providerId, excludeAppointmentId, hairLength) {
+    function availableHours(date, serviceId, providerId, excludeAppointmentId, hairLength, services) {
         return post('agenda/available_hours', {
             date,
             service_id: serviceId,
+            // Blondor: the services of a visit ("62,25", the main one first); nothing for one service.
+            services: services && services.length > 1 ? services.join(',') : '',
             hair_length: hairLength || '',
             provider_id: providerId,
             exclude_appointment_id: excludeAppointmentId || '',

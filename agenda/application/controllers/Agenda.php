@@ -99,6 +99,7 @@ class Agenda extends EA_Controller
                 'duration' => (int) $service['duration'],
                 'price' => (float) $service['price'],
                 'price_type' => $service['price_type'] ?? 'fixed',
+                'is_promo' => !empty($service['is_promo']),
                 'category_id' => $service['id_service_categories'] ? (int) $service['id_service_categories'] : null,
                 'variants' => $variants[(int) $service['id']] ?? [],
             ],
@@ -115,6 +116,8 @@ class Agenda extends EA_Controller
             'company_name' => setting('company_name'),
             'can_close_online' => can('edit', PRIV_BLOCKED_PERIODS),
             'online_closed_today' => $this->online_closures_model->is_closed(date('Y-m-d')),
+            // Blondor: visits with several services (10% off the ones that are not a promotion).
+            'multi_service_discount_percent' => $this->visit_services->percent(),
         ]);
 
         html_vars([
@@ -175,10 +178,11 @@ class Agenda extends EA_Controller
 
             $date = $this->valid_date(request('date'));
             $provider = $this->allowed_provider((int) request('provider_id'));
-            $service = $this->service_variants_model->apply(
-                $this->services_model->find((int) request('service_id')),
+            $service = $this->visit_services->staff_visit(
+                (int) request('service_id'),
+                request('services'),
                 request('hair_length') ?: null,
-            );
+            )['service'];
             $exclude_id = request('exclude_appointment_id') ? (int) request('exclude_appointment_id') : null;
 
             // The latest start time of a service is for online bookings: the team can still book later.
@@ -330,11 +334,14 @@ class Agenda extends EA_Controller
             }
 
             $provider = $this->allowed_provider((int) ($data['provider_id'] ?? 0));
-            // Con la duración y el precio del largo, en los servicios que se cobran según el largo.
-            $service = $this->service_variants_model->apply(
-                $this->services_model->find((int) ($data['service_id'] ?? 0)),
+            // Con la duración y el precio del largo, en los servicios que se cobran según el largo. Blondor: una
+            // visita con varios servicios dura la suma y se cobra con el 10% en los que no son promoción.
+            $visit = $this->visit_services->staff_visit(
+                (int) ($data['service_id'] ?? 0),
+                $data['services'] ?? null,
                 ($data['hair_length'] ?? null) ?: null,
             );
+            $service = $visit['service'];
             $start = DateTime::createFromFormat('Y-m-d H:i', (string) ($data['start'] ?? ''));
 
             if (!$start) {
@@ -447,6 +454,9 @@ class Agenda extends EA_Controller
                 $this->check_provider_access((int) $appointment['id_users_provider']);
             }
 
+            // Blondor: the services of the visit and, for a paid one whose services change, its money.
+            [$lines, $money, $explicit] = $this->visit_services->staff_changes($appointment, $visit);
+
             if ($new_customer) {
                 $customer_id = $this->customers_model->save($new_customer);
             }
@@ -458,12 +468,18 @@ class Agenda extends EA_Controller
                 'id_users_provider' => (int) $provider['id'],
                 'id_users_customer' => $customer_id,
                 'id_services' => (int) $service['id'],
-                'hair_length' => $service['hair_length'],
+                'hair_length' => $visit['hair_length'],
                 'notes' => trim((string) ($data['notes'] ?? ($appointment['notes'] ?? ''))),
-                'status' => $appointment_id ? 'Reagendado' : 'Agendado',
-            ]);
+                // Blondor: only another day, time or professional is a reschedule; adding a service keeps the status.
+                'status' => !$appointment_id
+                    ? 'Agendado'
+                    : ($appointment['start_datetime'] !== $start->format('Y-m-d H:i:s')
+                        || (int) $appointment['id_users_provider'] !== (int) $provider['id']
+                        ? 'Reagendado'
+                        : ($appointment['status'] ?: 'Agendado')),
+            ], $money);
 
-            $saved_id = $this->appointments_model->save($appointment);
+            $saved_id = $this->appointments_model->save($appointment, null, $lines, $explicit);
 
             if ($request_id !== '') {
                 $done[$request_id] = $saved_id;
@@ -1010,13 +1026,52 @@ class Agenda extends EA_Controller
     {
         $alerts = $this->customer_records_model->get_alerts(array_column($cards, 'customer_id'));
         $with_record = $this->customer_records_model->appointments_with_record(array_column($cards, 'id'));
+        // Blondor: the services of the visits (one query for all the cards).
+        $visits = $this->appointment_services_model->by_appointment(array_column($cards, 'id'));
 
         foreach ($cards as &$card) {
             $card['alerts'] = $alerts[$card['customer_id']] ?? '';
             $card['has_record'] = in_array($card['id'], $with_record, true);
+            $card = $this->with_visit($card, $visits[$card['id']] ?? []);
         }
 
         return $cards;
+    }
+
+    /**
+     * Blondor: a visit with several services is named after all of them («Corte mujer + Botox capilar · Largo») and
+     * carries each service with its price and discount. A one service appointment stays as it was.
+     */
+    private function with_visit(array $card, array $lines): array
+    {
+        if (count($lines) < 2) {
+            $card['service_ids'] = $card['service_id'] ? [$card['service_id']] : [];
+            $card['services'] = [];
+            $card['discount'] = 0;
+
+            return $card;
+        }
+
+        $length = Service_variants_model::label($card['hair_length'] ?? null);
+
+        $card['service_name'] = $this->visit_services->label($lines) . ($length ? ' · ' . $length : '');
+        $card['service_ids'] = array_map(fn($line) => (int) $line['id_services'], $lines);
+        $card['services'] = array_map(
+            fn($line) => [
+                'service_id' => (int) $line['id_services'],
+                'name' => $line['service_name'],
+                'is_promo' => (bool) $line['is_promo'],
+                'price_exact' => (bool) $line['price_exact'],
+                'list_price' => $line['list_price'],
+                'discount_amount' => (int) $line['discount_amount'],
+                'price' => $line['price'],
+                'duration' => (int) $line['duration'],
+            ],
+            $lines,
+        );
+        $card['discount'] = array_sum(array_column($lines, 'discount_amount'));
+
+        return $card;
     }
 
     private function photo_dir(int $customer_id): string

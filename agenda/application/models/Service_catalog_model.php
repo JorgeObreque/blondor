@@ -20,6 +20,7 @@ class Service_catalog_model extends EA_Model
         parent::__construct();
 
         $this->load->model('service_variants_model');
+        $this->load->library('visit_services');
     }
 
     const PRICE_TYPES = ['fixed', 'from'];
@@ -229,6 +230,7 @@ class Service_catalog_model extends EA_Model
                         ->where('start_datetime >=', $now)
                         ->where('hair_length IS NULL', null, false)
                         ->where($this->unpaid_where(), null, false)
+                        ->where($this->single_service_where(), null, false)
                         ->update('appointments', ['price' => $update['price'] > 0 ? $update['price'] : null]);
                 }
 
@@ -248,7 +250,13 @@ class Service_catalog_model extends EA_Model
                         ->where('is_unavailability', false)
                         ->where('start_datetime >=', $now)
                         ->where($this->unpaid_where(), null, false)
+                        ->where($this->single_service_where(), null, false)
                         ->update('appointments', ['price' => $variant_change['new_price']]);
+                }
+
+                // Blondor: las visitas de varios servicios que incluyen este se recalculan enteras (con su 10%).
+                if (isset($update['price']) || $variant_changes) {
+                    $this->visit_services->reprice_service((int) $service['id'], $now);
                 }
 
                 $saved[] = [
@@ -272,6 +280,19 @@ class Service_catalog_model extends EA_Model
         }
 
         return $saved;
+    }
+
+    /**
+     * Blondor: las citas de un solo servicio (una visita de varios tiene su precio en sus líneas).
+     */
+    private function single_service_where(): string
+    {
+        if (!$this->db->table_exists('appointment_services')) {
+            return '1 = 1';
+        }
+
+        return 'NOT EXISTS (SELECT 1 FROM ' . $this->db->dbprefix('appointment_services') . ' l WHERE l.id_appointments = '
+            . $this->db->dbprefix('appointments') . '.id)';
     }
 
     /**

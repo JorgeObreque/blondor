@@ -25,6 +25,7 @@ class Multi_service_selftest extends Payments_selftest
         $this->CI->load->model('appointment_services_model');
         $this->CI->load->library('visit_pricing');
         $this->CI->load->library('visit_services');
+        $this->CI->load->model('service_catalog_model');
 
         $this->fixtures['services']['promo'] = $this->make_service('zz_test_promo_visita', 27990, 'fixed', 30);
         $this->fixtures['services']['latest'] = $this->make_service('zz_test_hasta_las_diez', 20000, 'fixed', 30);
@@ -71,6 +72,10 @@ class Multi_service_selftest extends Payments_selftest
                 'test_delete_removes_the_lines_and_cancel_keeps_them',
                 'test_api_adds_the_services_of_a_visit',
                 'test_online_switch_off_refuses_a_visit',
+                'test_staff_adds_a_service_to_a_paid_appointment',
+                'test_staff_cannot_go_below_what_was_paid',
+                'test_staff_reschedule_keeps_a_paid_visit',
+                'test_catalog_price_change_reprices_unpaid_visits',
             ] as $test) {
                 try {
                     $this->$test();
@@ -670,6 +675,111 @@ class Multi_service_selftest extends Payments_selftest
         $this->CI->appointments_model->api_encode($single);
 
         $this->ok(!array_key_exists('services', $single), 'Una cita de un servicio no cambia en la API');
+    }
+
+    /* ---------------------------------------------------------------------
+     * The team's agenda
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Save an appointment the way Agenda::save does, with the services and the money of staff_changes().
+     */
+    private function staff_save(array $appointment, array $keys, ?string $hair_length = null): array
+    {
+        $visit = $this->CI->visit_services->staff_visit($this->ids($keys)[0], $this->ids($keys), $hair_length);
+
+        [$lines, $money, $explicit] = $this->CI->visit_services->staff_changes($appointment, $visit);
+
+        $appointment = array_merge($appointment, [
+            'end_datetime' => date(
+                'Y-m-d H:i:s',
+                strtotime($appointment['start_datetime'] . ' +' . (int) $visit['service']['duration'] . ' minutes'),
+            ),
+            'id_services' => (int) $visit['service']['id'],
+            'hair_length' => $visit['hair_length'],
+        ], $money);
+
+        $id = $this->CI->appointments_model->save($appointment, null, $lines, $explicit);
+
+        return $this->CI->appointments_model->find($id);
+    }
+
+    private function test_staff_adds_a_service_to_a_paid_appointment(): void
+    {
+        $appointment = $this->pay($this->prepare_visit(['exact'], 'staffadd'), 'deposit', 'staffadd');
+
+        $this->equals(15000.0, (float) $appointment['paid_amount'], 'La cita tiene el abono pagado');
+
+        $saved = $this->staff_save($appointment, ['exact', 'cheap']);
+
+        $this->equals(15000.0, (float) $saved['paid_amount'], 'Lo pagado no cambia');
+        $this->equals(45000.0, (float) $saved['total_amount'], 'El total es el de la visita con 10% (40.500 + 4.500)');
+        $this->equals(30000.0, (float) $saved['amount_due'], 'El saldo es el total menos lo pagado');
+        $this->equals('deposit_paid', $saved['payment_status'], 'Sigue con abono pagado');
+        $this->equals(2, count($this->CI->appointment_services_model->of_appointment((int) $saved['id'])), 'Con sus dos servicios');
+        $this->equals($appointment['end_datetime'] < $saved['end_datetime'], true, 'Y la duración de los dos');
+    }
+
+    private function test_staff_cannot_go_below_what_was_paid(): void
+    {
+        $appointment = $this->pay($this->prepare_visit(['exact'], 'staffbelow'), 'full', 'staffbelow');
+
+        $this->fails(
+            fn() => $this->staff_save($appointment, ['cheap']),
+            'ya pagó',
+            'Un total bajo lo pagado se rechaza',
+        );
+
+        $this->equals((int) $this->fixtures['services']['exact'], (int) $this->CI->appointments_model->find((int) $appointment['id'])['id_services'],
+            'La cita queda como estaba');
+    }
+
+    private function test_staff_reschedule_keeps_a_paid_visit(): void
+    {
+        $appointment = $this->pay($this->prepare_visit(['exact', 'promo'], 'staffmove'), 'deposit', 'staffmove');
+
+        $slot = $this->visit_slot(60);
+        $moved = $this->staff_save(array_merge($appointment, ['start_datetime' => $slot[0]]), ['exact', 'promo']);
+
+        $this->equals($slot[0], $moved['start_datetime'], 'La visita pagada cambia de hora');
+        $this->equals((float) $appointment['total_amount'], (float) $moved['total_amount'], 'Con el mismo total');
+        $this->equals((float) $appointment['amount_due'], (float) $moved['amount_due'], 'Y el mismo saldo');
+        $this->equals(2, count($this->CI->appointment_services_model->of_appointment((int) $moved['id'])), 'Y sus servicios');
+    }
+
+    private function test_catalog_price_change_reprices_unpaid_visits(): void
+    {
+        $slot = $this->visit_slot(60);
+
+        $unpaid = $this->staff_save([
+            'start_datetime' => $slot[0],
+            'notes' => 'prueba zz_test',
+            'is_unavailability' => false,
+            'id_users_provider' => $this->fixtures['provider_id'],
+            'id_users_customer' => $this->fixtures['customer_id'],
+        ], ['exact', 'cheap']);
+
+        $this->equals(45000.0, (float) $unpaid['price'], 'La visita sin pago parte en 45.000');
+
+        $paid = $this->pay($this->prepare_visit(['exact', 'cheap'], 'catalogpaid'), 'deposit', 'catalogpaid');
+
+        $cheap = (int) $this->fixtures['services']['cheap'];
+
+        try {
+            $this->CI->service_catalog_model->save_changes([['id' => $cheap, 'price' => 6000]], $this->fixtures['provider_id']);
+
+            $this->equals(45900.0, (float) $this->CI->appointments_model->find((int) $unpaid['id'])['price'],
+                'La visita sin pago se recalcula con su 10% (40.500 + 5.400)');
+            $this->equals(6000, (int) $this->CI->appointment_services_model->of_appointment((int) $unpaid['id'])[1]['list_price'],
+                'Con el precio nuevo en su línea');
+            $this->equals(5000, (int) $this->CI->appointment_services_model->of_appointment((int) $paid['id'])[1]['list_price'],
+                'La visita pagada conserva sus precios');
+            $this->equals((float) $paid['price'], (float) $this->CI->appointments_model->find((int) $paid['id'])['price'],
+                'Y su total');
+        } finally {
+            $this->CI->service_catalog_model->save_changes([['id' => $cheap, 'price' => 5000]], $this->fixtures['provider_id']);
+            $this->CI->appointments_model->delete((int) $unpaid['id']);
+        }
     }
 
     private function test_online_switch_off_refuses_a_visit(): void

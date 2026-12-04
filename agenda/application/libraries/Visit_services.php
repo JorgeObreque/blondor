@@ -370,6 +370,170 @@ class Visit_services
     }
 
     /**
+     * The service the team's agenda books. One service: the service with the duration and price of the hair length
+     * (as always). Several ("services" = [62, 25] or "62,25", the main one first): the main service carrying the
+     * duration of the whole visit, priced with the rule of Visit_pricing.
+     *
+     * @return array {service, ids, quote, hair_length}
+     */
+    public function staff_visit(int $service_id, $services, ?string $hair_length): array
+    {
+        $ids = $this->requested_ids(['id_services' => $service_id, 'services' => $services]);
+
+        if (count($ids) < 2) {
+            $service = $this->CI->service_variants_model->apply($this->CI->services_model->find($service_id), $hair_length);
+
+            return [
+                'service' => $service,
+                'ids' => [(int) $service['id']],
+                'quote' => null,
+                'hair_length' => $service['hair_length'],
+            ];
+        }
+
+        $quote = $this->resolve($ids, $hair_length, false);
+
+        return [
+            'service' => $this->availability_service($quote),
+            'ids' => $ids,
+            'quote' => $quote,
+            'hair_length' => $quote['hair_length'],
+        ];
+    }
+
+    /**
+     * What a save of the team's agenda does to the services and the money of an appointment.
+     *
+     * - New or unpaid: a visit gets its lines and the price with the discount (current catalog prices); a visit that
+     *   goes back to one service loses its lines and gets the price of that service.
+     * - Paid and the services or the length change: what was paid stays, the total is the new one and the balance is
+     *   total − paid. A total below what was paid is refused (that difference is handled by hand).
+     * - Paid and nothing changes (only the time): everything stays.
+     *
+     * @return array [lines|null, money fields to merge, explicit paid change]
+     */
+    public function staff_changes(array $appointment, array $visit): array
+    {
+        $multi = count($visit['ids']) > 1;
+
+        if (empty($appointment['id'])) {
+            return $multi ? [$visit['quote']['lines'], ['price' => (float) $visit['quote']['total']], false] : [null, [], false];
+        }
+
+        $current_ids = array_map(
+            fn($line) => (int) $line['id_services'],
+            $this->lines_of($appointment),
+        );
+        $stored_multi = count($current_ids) > 1;
+
+        $changed = $current_ids !== $visit['ids']
+            || (($appointment['hair_length'] ?? null) ?: null) !== ($visit['hair_length'] ?: null);
+
+        $this->CI->load->model('appointments_model');
+
+        if (!$this->CI->appointments_model->is_paid($appointment)) {
+            if ($multi) {
+                return [$visit['quote']['lines'], ['price' => (float) $visit['quote']['total']], false];
+            }
+
+            if ($stored_multi) {
+                // Back to one service: its own price (the catalog's, with the length).
+                $price = (float) ($visit['service']['price'] ?? 0);
+
+                return [[], ['price' => $price > 0 ? $price : null], false];
+            }
+
+            return [null, [], false];
+        }
+
+        if (!$changed) {
+            return [null, [], false];
+        }
+
+        if (($appointment['payment_status'] ?? '') === 'attention') {
+            throw new RuntimeException('Esta cita tiene un pago en revisión: espera a que se resuelva para cambiar sus servicios.');
+        }
+
+        $quote = $visit['quote'] ?? $this->resolve($visit['ids'], $visit['hair_length'], false);
+
+        $money = $this->CI->visit_pricing->settle(
+            $quote['price_exact'] ? (int) $quote['total'] : null,
+            (float) ($appointment['paid_amount'] ?? 0),
+        );
+
+        $money['price'] = (float) $quote['total'] > 0 ? (float) $quote['total'] : null;
+
+        return [$multi ? $quote['lines'] : [], $money, true];
+    }
+
+    /**
+     * The visits still to come and without money on them that include a service, priced again with the catalog (after
+     * a price change in /precios). A paid visit keeps the price it was paid with.
+     *
+     * @param int $service_id The service whose price changed.
+     * @param string $from Only visits that start from this date time.
+     *
+     * @return int The visits priced again.
+     */
+    public function reprice_service(int $service_id, string $from): int
+    {
+        if (!$this->CI->appointment_services_model->ready()) {
+            return 0;
+        }
+
+        $this->CI->load->model('appointments_model');
+
+        $lines_table = $this->CI->db->dbprefix('appointment_services');
+
+        $rows = $this->CI->db
+            ->select('a.id, a.hair_length, a.payment_status, a.paid_amount')
+            ->from('appointments a')
+            ->where('a.is_unavailability', false)
+            ->where('a.start_datetime >=', $from)
+            ->where(
+                'EXISTS (SELECT 1 FROM ' . $lines_table . ' l WHERE l.id_appointments = a.id AND l.id_services = ' .
+                    (int) $service_id . ')',
+                null,
+                false,
+            )
+            ->get()
+            ->result_array();
+
+        $count = 0;
+
+        foreach ($rows as $row) {
+            if ($this->CI->appointments_model->is_paid($row)) {
+                continue;
+            }
+
+            $ids = array_map(
+                fn($line) => (int) $line['id_services'],
+                $this->CI->appointment_services_model->of_appointment((int) $row['id']),
+            );
+
+            if (count($ids) < 2) {
+                continue;
+            }
+
+            try {
+                $quote = $this->resolve($ids, $row['hair_length'] ?: null, false);
+            } catch (InvalidArgumentException $e) {
+                // A service of the visit has no price for that length any more: the visit keeps its price.
+                log_message('error', 'Visita ' . $row['id'] . ' sin recalcular: ' . $e->getMessage());
+
+                continue;
+            }
+
+            $this->CI->appointment_services_model->replace((int) $row['id'], $quote['lines']);
+            $this->CI->db->update('appointments', ['price' => $quote['total']], ['id' => (int) $row['id']]);
+
+            $count++;
+        }
+
+        return $count;
+    }
+
+    /**
      * "Corte mujer + Botox capilar".
      */
     public function label(array $lines): string
