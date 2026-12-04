@@ -56,7 +56,7 @@ $percent = max(array_map(fn($line) => (float) ($line['discount_percent'] ?? 0), 
         <?php if ($discount_total > 0): ?>
             <div><dt>Precio normal</dt><dd><?= e($money($list_total)) ?></dd></div>
             <div class="bk-visit__discount">
-                <dt><?= e(rtrim(rtrim(number_format($percent, 2, ',', ''), '0'), ',')) ?>% dcto. por <?= count($lines) ?> servicios</dt>
+                <dt><?= e(rtrim(rtrim(number_format($percent, 2, ',', ''), '0'), ',')) ?>% dcto. en cortes y masajes</dt>
                 <dd>−<?= e($money($discount_total)) ?></dd>
             </div>
         <?php endif; ?>

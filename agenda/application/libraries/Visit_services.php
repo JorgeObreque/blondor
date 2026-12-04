@@ -561,7 +561,7 @@ class Visit_services
         $discount = array_sum(array_map(fn($line) => (int) ($line['discount_amount'] ?? 0), $lines));
 
         if ($discount > 0) {
-            $text[] = 'Dcto. por ' . count($lines) . ' servicios: −' . $money($discount);
+            $text[] = 'Dcto. cortes y masajes: −' . $money($discount);
         }
 
         $text[] = 'Total: ' . $money(array_sum(array_map(fn($line) => (float) ($line['price'] ?? 0), $lines)));

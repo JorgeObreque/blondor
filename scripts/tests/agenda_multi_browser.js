@@ -27,7 +27,7 @@ const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const ROOT = path.resolve(__dirname, '../..');
 const MAIN = Number(process.env.MAIN_ID || 10); // corte mujer (precio por largo)
 const EXTRA = Number(process.env.EXTRA_ID || 25); // botox capilar (precio por largo)
-const THIRD = Number(process.env.THIRD_ID || 12); // corte niñas (precio fijo)
+const THIRD = Number(process.env.THIRD_ID || 29); // masaje ampolla (precio fijo; un segundo corte no se permite)
 
 let passed = 0;
 const failed = [];

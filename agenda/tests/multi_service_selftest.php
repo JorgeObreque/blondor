@@ -32,6 +32,10 @@ class Multi_service_selftest extends Payments_selftest
         $this->fixtures['services']['other'] = $this->make_service('zz_test_otra_profesional', 20000, 'fixed', 30);
 
         $this->CI->db->update('services', ['is_promo' => 1], ['id' => $this->fixtures['services']['promo']]);
+        // The types of the visit rule: two secondaries get the 10% on their sum (45.000 + 5.000 → −4.500 and −500).
+        $this->CI->db->update('services', ['visit_role' => 'massage'], ['id' => $this->fixtures['services']['exact']]);
+        $this->CI->db->update('services', ['visit_role' => 'cut'], ['id' => $this->fixtures['services']['cheap']]);
+        $this->CI->db->update('services', ['visit_role' => 'cut'], ['id' => $this->fixtures['services']['variant']]);
         $this->CI->db->update(
             'services',
             ['latest_start_time' => '10:00:00'],
@@ -49,10 +53,12 @@ class Multi_service_selftest extends Payments_selftest
         try {
             foreach ([
                 'test_single_service_has_no_discount',
-                'test_two_regular_services_get_the_discount',
-                'test_promo_keeps_its_price_and_counts_for_two',
-                'test_two_promos_have_no_discount',
+                'test_primary_gives_the_discount_to_the_secondary',
+                'test_two_secondaries_share_the_discount',
+                'test_no_discount_without_the_combination',
+                'test_a_promotion_cancels_the_discount',
                 'test_three_services',
+                'test_one_cut_per_visit',
                 'test_discount_rounds_to_ten_in_favour_of_the_client',
                 'test_percent_zero_turns_the_rule_off',
                 'test_from_price_makes_the_total_unknown',
@@ -178,8 +184,14 @@ class Multi_service_selftest extends Payments_selftest
     /**
      * Rows as the pricing gets them.
      */
-    private function row(int $id, string $name, int $price, bool $promo = false, string $type = 'fixed'): array
-    {
+    private function row(
+        int $id,
+        string $name,
+        int $price,
+        bool $promo = false,
+        string $type = 'fixed',
+        string $role = 'none',
+    ): array {
         return [
             'id' => $id,
             'name' => $name,
@@ -187,7 +199,23 @@ class Multi_service_selftest extends Payments_selftest
             'duration' => 30,
             'price_type' => $type,
             'is_promo' => $promo,
+            'visit_role' => $role,
         ];
+    }
+
+    private function primary(int $id, string $name, int $price): array
+    {
+        return $this->row($id, $name, $price, false, 'fixed', 'primary');
+    }
+
+    private function cut(int $id, string $name, int $price, string $type = 'fixed'): array
+    {
+        return $this->row($id, $name, $price, false, $type, 'cut');
+    }
+
+    private function massage(int $id, string $name, int $price): array
+    {
+        return $this->row($id, $name, $price, false, 'fixed', 'massage');
     }
 
     private function quote(array $rows, float $percent = 10): array
@@ -217,70 +245,101 @@ class Multi_service_selftest extends Payments_selftest
 
     private function test_single_service_has_no_discount(): void
     {
-        $quote = $this->quote([$this->row(1, 'Botox', 56990)]);
+        $quote = $this->quote([$this->cut(1, 'Corte mujer', 20000)]);
 
-        $this->equals(56990, $quote['total'], 'Un servicio cuesta su precio');
+        $this->equals(20000, $quote['total'], 'Un servicio cuesta su precio');
         $this->equals(0, $quote['discount_total'], 'Un servicio no tiene descuento');
         $this->equals(false, $quote['discounted'], 'La regla no aplica con un servicio');
     }
 
-    private function test_two_regular_services_get_the_discount(): void
+    private function test_primary_gives_the_discount_to_the_secondary(): void
     {
-        $quote = $this->quote([$this->row(1, 'Corte mujer', 20000), $this->row(2, 'Botox', 56990)]);
+        foreach ([true, false] as $primary_first) {
+            $rows = [$this->primary(1, 'Balayage', 95500), $this->cut(2, 'Corte mujer', 20000)];
+            $quote = $this->quote($primary_first ? $rows : array_reverse($rows));
+            $lines = array_column($quote['lines'], null, 'id_services');
 
-        $this->equals(2000, $quote['lines'][0]['discount_amount'], 'El corte baja 10%');
-        $this->equals(5700, $quote['lines'][1]['discount_amount'], 'El botox baja 10% (5.699 → 5.700)');
-        $this->equals(76990, $quote['list_total'], 'Precio de lista');
-        $this->equals(69290, $quote['total'], 'Total con descuento');
-        $this->equals('Corte mujer + Botox', $quote['label'], 'La visita se llama como sus servicios');
+            $this->equals(0, $lines[1]['discount_amount'], 'El primario no tiene descuento');
+            $this->equals(2000, $lines[2]['discount_amount'], 'El corte baja 10% (en cualquier orden)');
+            $this->equals(113500, $quote['total'], 'Balayage + corte');
+        }
+
+        $quote = $this->quote([$this->primary(1, 'Botox', 56990), $this->massage(2, 'Masaje hidratante', 20000)]);
+
+        $this->equals(2000, $quote['discount_total'], 'Botox es primario: el masaje baja 10%');
+        $this->equals('Botox + Masaje hidratante', $quote['label'], 'La visita se llama como sus servicios');
         $this->equals(60, $quote['duration'], 'La visita dura la suma');
     }
 
-    private function test_promo_keeps_its_price_and_counts_for_two(): void
+    private function test_two_secondaries_share_the_discount(): void
     {
-        foreach ([[true, false], [false, true]] as $order) {
-            $rows = [];
-            foreach ($order as $index => $promo) {
-                $rows[] = $promo
-                    ? $this->row(10 + $index, 'Promo corte', 27990, true)
-                    : $this->row(10 + $index, 'Botox mediano', 41000);
-            }
+        $quote = $this->quote([$this->cut(1, 'Corte niños', 10000), $this->massage(2, 'Masaje total mask', 25990)]);
 
+        // 10% de 35.990 = 3.599 → 3.600, repartido 1.000 / 2.600.
+        $this->equals(3600, $quote['discount_total'], 'Corte + masaje: 10% sobre los dos, redondeado una vez');
+        $this->equals(1000, $quote['lines'][0]['discount_amount'], 'La parte del corte');
+        $this->equals(2600, $quote['lines'][1]['discount_amount'], 'La parte del masaje');
+        $this->equals(32390, $quote['total'], 'Total corte + masaje');
+    }
+
+    private function test_no_discount_without_the_combination(): void
+    {
+        $cases = [
+            'Dos primarios' => [$this->primary(1, 'Balayage', 95500), $this->primary(2, 'Color raíz', 36000)],
+            'Corte + brushing' => [$this->cut(1, 'Corte mujer', 20000), $this->row(2, 'Brushing', 16000, false, 'from')],
+            'Primario + brushing' => [$this->primary(1, 'Color raíz', 36000), $this->row(2, 'Brushing', 16000)],
+        ];
+
+        foreach ($cases as $name => $rows) {
             $quote = $this->quote($rows);
 
-            foreach ($quote['lines'] as $line) {
-                if ($line['is_promo']) {
-                    $this->equals(27990, $line['price'], 'La promoción conserva su precio');
-                    $this->equals(0, $line['discount_amount'], 'La promoción no tiene descuento');
-                } else {
-                    $this->equals(36900, $line['price'], 'El servicio normal baja 10% aunque la promo vaya primero');
-                }
-            }
-
-            $this->equals(64890, $quote['total'], 'Promo corte + botox mediano');
+            $this->equals(0, $quote['discount_total'], $name . ': sin descuento');
+            $this->equals(false, $quote['discounted'], $name . ': la regla no aplica');
         }
     }
 
-    private function test_two_promos_have_no_discount(): void
+    private function test_a_promotion_cancels_the_discount(): void
     {
-        $quote = $this->quote([$this->row(1, 'Promo corte', 27990, true), $this->row(2, 'Balayage promo', 81000, true)]);
+        $cases = [
+            'Promo corte + botox' => [$this->row(1, 'Promo corte', 27990, true), $this->primary(2, 'Botox', 56990)],
+            'Balayage promo + corte' => [$this->row(1, 'Balayage promo', 81000, true, 'fixed', 'primary'), $this->cut(2, 'Corte', 20000)],
+            'Color + corte + promo' => [
+                $this->primary(1, 'Color raíz', 36000),
+                $this->cut(2, 'Corte', 20000),
+                $this->row(3, 'Promo corte', 27990, true),
+            ],
+        ];
 
-        $this->equals(0, $quote['discount_total'], 'Dos promociones no tienen descuento');
-        $this->equals(108990, $quote['total'], 'Dos promociones suman su precio');
+        foreach ($cases as $name => $rows) {
+            $quote = $this->quote($rows);
+
+            $this->equals(0, $quote['discount_total'], $name . ': no hay descuentos sobre descuentos');
+            $this->equals($quote['list_total'], $quote['total'], $name . ': se paga la lista');
+        }
     }
 
     private function test_three_services(): void
     {
         $quote = $this->quote([
-            $this->row(1, 'Promo corte', 27990, true),
-            $this->row(2, 'Color raíz', 36000),
-            $this->row(3, 'Masaje', 20000),
+            $this->primary(1, 'Alisado completo', 45000),
+            $this->cut(2, 'Corte mujer', 20000),
+            $this->massage(3, 'Masaje ampolla', 23000),
         ]);
 
         $this->equals(3, $quote['count'], 'Tres servicios');
-        $this->equals(5600, $quote['discount_total'], '10% en los dos servicios normales');
-        $this->equals(78390, $quote['total'], 'Total de tres servicios');
+        $this->equals(0, $quote['lines'][0]['discount_amount'], 'El alisado no baja');
+        $this->equals(4300, $quote['discount_total'], '10% sobre corte + masaje (43.000)');
+        $this->equals(83700, $quote['total'], 'Total de tres servicios');
         $this->equals(90, $quote['duration'], 'Tres servicios duran la suma');
+    }
+
+    private function test_one_cut_per_visit(): void
+    {
+        $this->fails(
+            fn() => $this->quote([$this->cut(1, 'Corte mujer', 20000), $this->cut(2, 'Corte niñas', 15000)]),
+            'un solo corte',
+            'Dos cortes en una visita se rechazan (es una persona)',
+        );
     }
 
     private function test_discount_rounds_to_ten_in_favour_of_the_client(): void
@@ -296,7 +355,7 @@ class Multi_service_selftest extends Payments_selftest
 
     private function test_percent_zero_turns_the_rule_off(): void
     {
-        $quote = $this->quote([$this->row(1, 'Corte', 20000), $this->row(2, 'Botox', 49990)], 0);
+        $quote = $this->quote([$this->cut(1, 'Corte', 20000), $this->primary(2, 'Botox', 49990)], 0);
 
         $this->equals(0, $quote['discount_total'], 'Con 0% no hay descuento');
         $this->equals(69990, $quote['total'], 'Con 0% se paga la lista');
@@ -304,10 +363,10 @@ class Multi_service_selftest extends Payments_selftest
 
     private function test_from_price_makes_the_total_unknown(): void
     {
-        $quote = $this->quote([$this->row(1, 'Corte', 20000), $this->row(2, 'Brushing', 16000, false, 'from')]);
+        $quote = $this->quote([$this->primary(1, 'Color raíz', 36000), $this->cut(2, 'Corte hombre', 13000, 'from')]);
 
         $this->equals(false, $quote['price_exact'], 'Un "desde" sin largo deja la visita sin precio final');
-        $this->equals(1600, $quote['lines'][1]['discount_amount'], 'El descuento del "desde" es una estimación');
+        $this->equals(1300, $quote['lines'][1]['discount_amount'], 'El descuento del "desde" es una estimación');
     }
 
     private function test_repeated_and_too_many_services_are_refused(): void
@@ -340,15 +399,15 @@ class Multi_service_selftest extends Payments_selftest
         $this->equals(60, (int) $hold['duration'], 'La reserva aparta la duración de toda la visita');
         $this->equals($slot[1], $hold['end_datetime'], 'El final es el inicio más la visita');
         $this->equals('zz_test_exacto + zz_test_promo_visita', $hold['service_name'], 'La reserva lleva el nombre de la visita');
-        // 45.000 − 4.500 + 27.990 (promoción) = 68.490
-        $this->equals(68490.0, (float) $hold['total_amount'], 'La reserva guarda el total con descuento');
+        // 45.000 + 27.990: con una promoción en la visita no hay descuento.
+        $this->equals(72990.0, (float) $hold['total_amount'], 'La reserva guarda el total de la visita');
         $this->equals(15000.0, (float) $hold['deposit_amount'], 'El abono sale del total de la visita');
 
         $snapshot = json_decode((string) $hold['services_snapshot'], true);
 
         $this->equals(2, count($snapshot), 'La reserva guarda la foto de sus servicios');
         $this->equals(2, count($booking['lines']), 'El navegador recibe las líneas');
-        $this->equals(4500, $booking['discount_total'], 'El navegador recibe el descuento');
+        $this->equals(0, $booking['discount_total'], 'Con una promoción no hay descuento');
         $this->equals(72990, $booking['list_total'], 'El navegador recibe el precio de lista');
     }
 
@@ -377,9 +436,9 @@ class Multi_service_selftest extends Payments_selftest
         $this->equals(2, count($lines), 'La cita guarda sus dos servicios');
         $this->equals($this->ids(['exact', 'promo']), array_column($lines, 'id_services'), 'En el orden elegido');
         $this->equals((int) $this->fixtures['services']['exact'], (int) $appointment['id_services'], 'El principal es el primero');
-        $this->equals(68490.0, (float) $appointment['price'], 'El precio de la cita es el total de la visita');
-        $this->equals(68490.0, (float) $appointment['total_amount'], 'El total de la cita');
-        $this->equals(53490.0, (float) $appointment['amount_due'], 'El saldo descuenta el abono');
+        $this->equals(72990.0, (float) $appointment['price'], 'El precio de la cita es el total de la visita');
+        $this->equals(72990.0, (float) $appointment['total_amount'], 'El total de la cita');
+        $this->equals(57990.0, (float) $appointment['amount_due'], 'El saldo descuenta el abono');
         $this->equals($slot[1], $appointment['end_datetime'], 'La cita dura toda la visita');
         $this->equals(true, $lines[1]['is_promo'], 'La línea de promoción queda marcada');
 
@@ -585,7 +644,7 @@ class Multi_service_selftest extends Payments_selftest
         $this->equals($slot[1], $moved['end_datetime'], 'Con su duración completa');
         $this->equals(2, count($this->CI->appointment_services_model->of_appointment((int) $appointment['id'])),
             'La visita conserva sus servicios');
-        $this->equals(68490.0, (float) $moved['total_amount'], 'Y su total');
+        $this->equals(72990.0, (float) $moved['total_amount'], 'Y su total');
     }
 
     private function test_staff_saves_keep_or_collapse_the_lines(): void
@@ -660,7 +719,7 @@ class Multi_service_selftest extends Payments_selftest
 
     private function test_api_adds_the_services_of_a_visit(): void
     {
-        $booking = $this->prepare_visit(['exact', 'promo'], 'visitapi');
+        $booking = $this->prepare_visit(['exact', 'cheap'], 'visitapi');
 
         $appointment = $this->pay($booking, 'deposit', 'visitapi');
 
@@ -669,8 +728,8 @@ class Multi_service_selftest extends Payments_selftest
 
         $this->equals((int) $this->fixtures['services']['exact'], $encoded['serviceId'], 'serviceId sigue siendo el principal');
         $this->equals(2, count($encoded['services'] ?? []), 'La API agrega los servicios de la visita');
-        $this->equals('zz_test_exacto + zz_test_promo_visita', $encoded['servicesLabel'] ?? null, 'Y su nombre');
-        $this->equals(4500.0, $encoded['discountAmount'] ?? null, 'Y su descuento');
+        $this->equals('zz_test_exacto + zz_test_barato', $encoded['servicesLabel'] ?? null, 'Y su nombre');
+        $this->equals(5000.0, $encoded['discountAmount'] ?? null, 'Y su descuento');
 
         $single = $this->pay($this->prepare('cheap', 'visitapisingle'), 'full', 'visitapisingle');
         $this->CI->appointments_model->api_encode($single);
@@ -785,19 +844,25 @@ class Multi_service_selftest extends Payments_selftest
 
     private function test_emails_and_calendar_show_the_services(): void
     {
-        $quote = $this->CI->visit_services->resolve($this->ids(['exact', 'promo']), null, false);
+        $promo_text = $this->CI->visit_services->lines_text(
+            $this->CI->visit_services->resolve($this->ids(['exact', 'promo']), null, false)['lines'],
+        );
+
+        $this->ok(str_contains($promo_text, '(promoción)'), 'El calendario marca la promoción: ' . $promo_text);
+
+        $quote = $this->CI->visit_services->resolve($this->ids(['exact', 'cheap']), null, false);
 
         $text = $this->CI->visit_services->lines_text($quote['lines']);
 
         $this->ok(str_contains($text, '$45.000 → $40.500'), 'El calendario muestra el precio normal y el con 10%: ' . $text);
-        $this->ok(str_contains($text, '(promoción)'), 'Y marca la promoción');
-        $this->ok(str_contains($text, 'Total: $68.490'), 'Y el total');
+        $this->ok(str_contains($text, 'Dcto. cortes y masajes'), 'Y el descuento');
+        $this->ok(str_contains($text, 'Total: $45.000'), 'Y el total');
         $this->equals('', $this->CI->visit_services->lines_text([$quote['lines'][0]]), 'Un solo servicio no agrega detalle');
 
         $html = $this->CI->load->view('components/visit_lines_email', ['lines' => $quote['lines']], true);
 
-        $this->ok(str_contains($html, 'Dcto. por 2 servicios'), 'El correo muestra el descuento');
-        $this->ok(str_contains($html, '$68.490'), 'Y el total');
+        $this->ok(str_contains($html, 'Dcto. cortes y masajes'), 'El correo muestra el descuento');
+        $this->ok(str_contains($html, '$45.000'), 'Y el total');
 
         // The whole email of a saved appointment, with the services of the visit.
         $service = $this->CI->services_model->find($this->ids(['exact'])[0]);
@@ -817,7 +882,7 @@ class Multi_service_selftest extends Payments_selftest
             'appointment_link' => '#',
         ], true);
 
-        $this->ok(str_contains($email, 'Detalle') && str_contains($email, 'Dcto. por 2 servicios'),
+        $this->ok(str_contains($email, 'Detalle') && str_contains($email, 'Dcto. cortes y masajes'),
             'El correo de la cita trae el detalle de la visita');
     }
 

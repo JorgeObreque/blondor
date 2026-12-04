@@ -182,6 +182,15 @@ class Service_catalog_model extends EA_Model
                     $update['is_promo'] = filter_var($change['is_promo'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
                 }
 
+                // Blondor: el tipo en una visita de varios servicios (decide el 10% dcto., ver Visit_pricing).
+                if (array_key_exists('visit_role', $change)) {
+                    if (!in_array($change['visit_role'], ['primary', 'cut', 'massage', 'none'], true)) {
+                        throw new InvalidArgumentException('Tipo en visitas no válido.');
+                    }
+
+                    $update['visit_role'] = $change['visit_role'];
+                }
+
                 if (array_key_exists('promo_weekdays', $change)) {
                     $update['promo_weekdays'] = $this->valid_weekdays($change['promo_weekdays']);
                 }
@@ -255,7 +264,7 @@ class Service_catalog_model extends EA_Model
                 }
 
                 // Blondor: las visitas de varios servicios que incluyen este se recalculan enteras (con su 10%).
-                if (isset($update['price']) || $variant_changes) {
+                if (isset($update['price']) || $variant_changes || isset($update['visit_role']) || isset($update['is_promo'])) {
                     $this->visit_services->reprice_service((int) $service['id'], $now);
                 }
 
@@ -430,6 +439,7 @@ class Service_catalog_model extends EA_Model
             'category_id' => $service['id_service_categories'] ? (int) $service['id_service_categories'] : null,
             'is_archived' => (bool) ($service['is_archived'] ?? false),
             'is_promo' => (bool) ($service['is_promo'] ?? false),
+            'visit_role' => $service['visit_role'] ?? 'none',
             'promo_weekdays' => array_values(
                 array_map('intval', array_filter(explode(',', (string) ($service['promo_weekdays'] ?? '')), 'strlen')),
             ),

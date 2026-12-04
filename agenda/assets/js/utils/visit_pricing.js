@@ -4,9 +4,10 @@
  * Espejo de application/libraries/Visit_pricing.php. El servidor vuelve a calcular todo al apartar la hora: esto
  * solo muestra el desglose mientras la clienta elige.
  *
- *   - Con dos o más servicios, cada servicio que NO es promoción tiene un descuento (10%).
- *   - Las promociones conservan su precio, pero cuentan para llegar a dos servicios.
- *   - El descuento se redondea a $10 a favor de la clienta y nunca supera el precio.
+ *   - Primarios (color y mechas, alisados, botox) y secundarios (cortes y masajes); el resto no entra en la regla.
+ *   - Los secundarios llevan 10% dcto. (sobre su suma) si la visita tiene un primario o dos o más secundarios.
+ *   - Con una promoción en la visita no hay descuento. Un solo corte por visita.
+ *   - El descuento se redondea a $10 a favor de la clienta y se reparte entre las líneas de los secundarios.
  * ---------------------------------------------------------------------------- */
 
 window.App = window.App || {};
@@ -31,7 +32,43 @@ App.Utils.VisitPricing = (function () {
     }
 
     /**
-     * @param {Array} items [{id, name, price, duration, price_type, is_promo, hair_length, has_variants, client_duration}]
+     * The type of a service in a visit: primary, cut, massage, none, or promo.
+     */
+    function role(item) {
+        if (item.is_promo) {
+            return 'promo';
+        }
+
+        return ['primary', 'cut', 'massage'].includes(item.visit_role) ? item.visit_role : 'none';
+    }
+
+    function isSecondary(value) {
+        return value === 'cut' || value === 'massage';
+    }
+
+    /**
+     * One discount on the sum, spread over the prices in proportion (the last one takes the rest).
+     */
+    function spread(prices, percent) {
+        const base = prices.reduce((total, price) => total + price, 0);
+        const total = discount(base, percent);
+        let given = 0;
+
+        return prices.map((price, index) => {
+            const amount = index === prices.length - 1
+                ? total - given
+                : Math.round((total * price) / base / ROUND_STEP) * ROUND_STEP;
+            const safe = Math.max(0, Math.min(price, amount || 0));
+
+            given += safe;
+
+            return safe;
+        });
+    }
+
+    /**
+     * @param {Array} items [{id, name, price, duration, price_type, is_promo, visit_role, hair_length, has_variants,
+     *                       client_duration}]
      * @param {Number} percent
      *
      * @return {Object} {lines, count, discounted, percent, list_total, discount_total, total, price_exact, duration,
@@ -40,14 +77,29 @@ App.Utils.VisitPricing = (function () {
     function quote(items, percent) {
         percent = Math.max(0, Math.min(100, Number(percent) || 0));
 
-        const discounted = items.length >= 2 && percent > 0;
+        const roles = items.map(role);
+        const secondary = roles.map((value, index) => (isSecondary(value) ? index : -1)).filter((index) => index >= 0);
+        const discounted =
+            items.length >= 2 &&
+            percent > 0 &&
+            !roles.includes('promo') &&
+            secondary.length > 0 &&
+            (roles.includes('primary') || secondary.length >= 2);
+        const amounts = {};
+
+        if (discounted) {
+            spread(secondary.map((index) => Math.round(Number(items[index].price) || 0)), percent).forEach((amount, at) => {
+                amounts[secondary[at]] = amount;
+            });
+        }
+
         let clientDurationUsed = false;
 
         const lines = items.map((item, index) => {
             const list = Math.round(Number(item.price) || 0);
             const duration = Number(item.duration) || 0;
-            const linePercent = discounted && !item.is_promo ? percent : 0;
-            const amount = linePercent > 0 ? discount(list, linePercent) : 0;
+            const linePercent = index in amounts ? percent : 0;
+            const amount = amounts[index] || 0;
             const clientDuration = Number(item.client_duration) || 0;
 
             if (clientDuration > 0) {
@@ -62,6 +114,7 @@ App.Utils.VisitPricing = (function () {
                 duration,
                 client_duration: Math.max(duration, clientDuration),
                 is_promo: Boolean(item.is_promo),
+                visit_role: roles[index],
                 price_exact: Boolean(item.has_variants) || (item.price_type || 'fixed') === 'fixed',
                 list_price: list,
                 discount_percent: linePercent,
@@ -87,5 +140,12 @@ App.Utils.VisitPricing = (function () {
         };
     }
 
-    return {MAX_SERVICES, discount, quote};
+    /**
+     * Whether a service can join the visit: one cut per visit (a visit is one person).
+     */
+    function canJoin(items, item) {
+        return !(role(item) === 'cut' && items.some((entry) => role(entry) === 'cut'));
+    }
+
+    return {MAX_SERVICES, discount, quote, role, isSecondary, canJoin};
 })();

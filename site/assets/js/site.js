@@ -345,14 +345,22 @@
     /**
      * The promotion of every visit: two or more services together, a discount on each one that is not a promotion.
      */
+    /**
+     * The 10% dcto. of a visit: cuts and massages, with a color, highlights, straightening or botox, or together.
+     * Same rule as the agenda (Visit_pricing).
+     */
     function visitCard(rule) {
+        const percent = esc(rule.percent);
+
         return `
             <article class="promo__card promo__card--visit">
-                <span class="promo__tag">Promoción</span>
-                <h2>2 o más servicios en la misma visita</h2>
-                <div class="promo__price"><strong>${esc(rule.percent)}% dcto.</strong></div>
-                <p class="promo__saving">En cada servicio que no es promoción</p>
-                <p class="promo__fine">Elige tu primer servicio y, al escoger la hora, toca «Agregar otro servicio». Las promociones mantienen su precio y también cuentan.</p>
+                <span class="promo__tag">Combina y ahorra</span>
+                <h2>Tu corte o masaje con ${percent}% dcto.</h2>
+                <ul class="promo__rules">
+                    <li><strong>Con color, mechas, alisado o botox:</strong> tu corte o masaje capilar lleva ${percent}% dcto.</li>
+                    <li><strong>Corte + masaje capilar:</strong> ${percent}% dcto. en el total de los dos.</li>
+                </ul>
+                <p class="promo__fine">En la misma visita y para la misma persona. Al elegir la hora, toca «Agregar servicio». No se suma a otras promociones.</p>
                 <div class="promo__actions">
                     <a class="btn btn--blue" href="${esc(bookUrl())}">Reservar</a>
                 </div>

@@ -100,6 +100,7 @@ class Agenda extends EA_Controller
                 'price' => (float) $service['price'],
                 'price_type' => $service['price_type'] ?? 'fixed',
                 'is_promo' => !empty($service['is_promo']),
+                'visit_role' => $service['visit_role'] ?? 'none',
                 'category_id' => $service['id_service_categories'] ? (int) $service['id_service_categories'] : null,
                 'variants' => $variants[(int) $service['id']] ?? [],
             ],

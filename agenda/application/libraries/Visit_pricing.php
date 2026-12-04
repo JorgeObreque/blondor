@@ -3,12 +3,18 @@
 /* ----------------------------------------------------------------------------
  * Blondor - Precio de una visita con varios servicios
  *
- * Regla acordada (diciembre 2026):
+ * Regla acordada con el dueño (diciembre 2026). Cada servicio tiene un tipo (services.visit_role):
  *
- *   - Con dos o más servicios en la misma visita, cada servicio que NO es promoción tiene un descuento (10%).
- *   - Los servicios en promoción conservan su precio, aunque se hayan elegido primero, pero sí cuentan para llegar
- *     a dos servicios. Dos promociones juntas no tienen descuento.
- *   - El descuento se redondea a $10 a favor de la clienta (49.990 → −5.000).
+ *   - Primario (primary): color y mechas, alisados, botox. Nunca lleva descuento.
+ *   - Secundario: cortes (cut) y masajes (massage).
+ *   - Sin tipo (none): brushing, peinados, promociones. No da ni recibe descuento.
+ *
+ *   - Los secundarios llevan 10% dcto. (sobre su suma) cuando la visita tiene un primario, o dos o más secundarios.
+ *     Ej.: balayage + corte → el corte −10%; corte + masaje → −10% sobre los dos; corte + brushing → nada.
+ *   - Con una promoción en la visita no hay descuento: no hay descuentos sobre descuentos.
+ *   - Un solo corte por visita: la visita es de una persona.
+ *   - El descuento se calcula una vez sobre la suma de los secundarios, se redondea a $10 a favor de la clienta y
+ *     se reparte entre sus líneas (para guardarlo por línea).
  *   - Un servicio "desde" sin precio por largo no tiene precio final: la visita tampoco (solo abono) y el descuento
  *     de esa línea es una estimación que el salón aplica sobre el precio real.
  *
@@ -37,14 +43,14 @@ class Visit_pricing
      *
      * @param array $services The services in the order the client chose them, as they are booked (the variant of the
      *                        hair length already applied): [{id, name, price, duration, price_type, is_promo,
-     *                        hair_length?, has_variants?, client_duration?}].
-     * @param float $percent Discount of each non promotional service when the visit has two or more (0 = off).
+     *                        visit_role, hair_length?, has_variants?, client_duration?}].
+     * @param float $percent Discount of the secondary services when the rule applies (0 = off).
      *
      * @return array {
      *     @var array $lines [{id_services, position, service_name, hair_length, duration, client_duration, is_promo,
      *                        price_exact, list_price, discount_percent, discount_amount, price}]
      *     @var int $count Number of services.
-     *     @var bool $discounted Whether the rule applies (two or more services and a percent).
+     *     @var bool $discounted Whether the rule applies (see the header of this file).
      *     @var float $percent The percent of the rule.
      *     @var int $list_total Sum of the list prices.
      *     @var int $discount_total Sum of the discounts.
@@ -77,7 +83,26 @@ class Visit_pricing
 
         $percent = max(0.0, min(100.0, $percent));
 
-        $discounted = count($services) >= 2 && $percent > 0;
+        $roles = array_map(fn($service) => self::role($service), $services);
+
+        if (count(array_keys($roles, 'cut', true)) > 1) {
+            throw new InvalidArgumentException('Una visita es para una persona: elige un solo corte.');
+        }
+
+        $secondary = array_keys(array_filter($roles, fn($role) => self::is_secondary($role)));
+
+        $discounted =
+            count($services) >= 2 &&
+            $percent > 0 &&
+            !in_array('promo', $roles, true) &&
+            $secondary &&
+            (in_array('primary', $roles, true) || count($secondary) >= 2);
+
+        $amounts = $discounted
+            ? $this->spread(array_map(fn($index) => (int) round((float) ($services[$index]['price'] ?? 0)), $secondary), $percent)
+            : [];
+
+        $amounts = $amounts ? array_combine($secondary, $amounts) : [];
 
         $lines = [];
         $client_duration_used = false;
@@ -88,9 +113,9 @@ class Visit_pricing
             $is_promo = filter_var($service['is_promo'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $exact = !empty($service['has_variants']) || ($service['price_type'] ?? 'fixed') === 'fixed';
 
-            $line_percent = $discounted && !$is_promo ? $percent : 0.0;
+            $line_percent = isset($amounts[$index]) ? $percent : 0.0;
 
-            $discount = $line_percent > 0 ? $this->discount($list, $line_percent) : 0;
+            $discount = $amounts[$index] ?? 0;
 
             $client_duration = (int) ($service['client_duration'] ?? 0);
 
@@ -106,6 +131,7 @@ class Visit_pricing
                 'duration' => $duration,
                 'client_duration' => max($duration, $client_duration),
                 'is_promo' => $is_promo,
+                'visit_role' => $roles[$index],
                 'price_exact' => $exact,
                 'list_price' => $list,
                 'discount_percent' => $line_percent,
@@ -129,6 +155,57 @@ class Visit_pricing
             'client_duration' => $client_duration_used ? (int) $sum('client_duration') : null,
             'label' => implode(' + ', array_column($lines, 'service_name')),
         ];
+    }
+
+    /**
+     * The type of a service in a visit: primary, cut, massage, none, or promo (any promotion, whatever its type).
+     */
+    public static function role(array $service): string
+    {
+        if (filter_var($service['is_promo'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return 'promo';
+        }
+
+        $role = (string) ($service['visit_role'] ?? 'none');
+
+        return in_array($role, ['primary', 'cut', 'massage'], true) ? $role : 'none';
+    }
+
+    public static function is_secondary(string $role): bool
+    {
+        return $role === 'cut' || $role === 'massage';
+    }
+
+    /**
+     * One discount on the sum of the prices (rounded up to the step), spread over them in proportion; the last one
+     * takes the rest, so the lines always add up to the discount of the set.
+     *
+     * @return int[]
+     */
+    public function spread(array $prices, float $percent): array
+    {
+        $base = array_sum($prices);
+        $total = $this->discount((int) $base, $percent);
+
+        if ($total <= 0) {
+            return array_fill(0, count($prices), 0);
+        }
+
+        $amounts = [];
+        $given = 0;
+        $last = count($prices) - 1;
+
+        foreach (array_values($prices) as $index => $price) {
+            $amount = $index === $last
+                ? $total - $given
+                : (int) (round($total * $price / $base / self::ROUND_STEP) * self::ROUND_STEP);
+
+            $amount = max(0, min($price, $amount));
+            $amounts[] = $amount;
+            $given += $amount;
+        }
+
+        return $amounts;
     }
 
     /**

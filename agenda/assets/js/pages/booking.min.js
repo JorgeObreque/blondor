@@ -83,7 +83,7 @@ App.Pages.Booking = (function () {
     const isOn = (value) => value === true || value === 1 || value === '1';
 
     /**
-     * Blondor: una visita con varios servicios (10% dcto. en los que no son promoción). Una cita ya pagada no cambia
+     * Blondor: una visita con varios servicios (10% dcto. en cortes y masajes, ver Visit_pricing). Una cita ya pagada no cambia
      * sus servicios desde aquí: solo la hora.
      */
     const MULTI_ONLINE = isOn(vars('multi_service_online'));
@@ -226,6 +226,8 @@ App.Pages.Booking = (function () {
             client_duration: Number(service.client_duration) || null,
             price: Number(service.price) || 0,
             is_promo: isOn(service.is_promo),
+            // Blondor: primary (color, alisado, botox), cut, massage or none: decides the 10% dcto. of a visit.
+            visit_role: service.visit_role || 'none',
             variants: (service.variants || []).map((variant) => ({
                 ...variant,
                 price: Number(variant.price) || 0,
@@ -411,6 +413,7 @@ App.Pages.Booking = (function () {
                 duration: item.duration,
                 price_type: item.price_type,
                 is_promo: item.is_promo,
+                visit_role: item.visit_role,
                 hair_length: item.hair_length || null,
                 has_variants: item.variants.length > 0,
                 client_duration: item.client_duration,
@@ -651,7 +654,10 @@ App.Pages.Booking = (function () {
 
         const canAdd = state.step === 'time' && canAddService();
 
-        $barAdd.prop('hidden', !canAdd).find('small').text(MULTI_PERCENT + '% dcto.');
+        $barAdd
+            .prop('hidden', !canAdd)
+            .find('small')
+            .text(visitIds().some((id) => service(id)?.is_promo) || !MULTI_PERCENT ? '' : 'Corte o masaje −' + MULTI_PERCENT + '%');
         $bar.toggleClass('bk-bar--add', canAdd);
 
         if (state.step === 'time') {
@@ -1081,6 +1087,11 @@ App.Pages.Booking = (function () {
                 return false;
             }
 
+            // A visit is one person: one cut.
+            if (!VisitPricing.canJoin(ids.map(service).filter(Boolean), item)) {
+                return false;
+            }
+
             if (!providersForVisit([...ids, item.id]).length) {
                 return false;
             }
@@ -1166,18 +1177,20 @@ App.Pages.Booking = (function () {
             <dl class="bk-visit__totals">
                 ${discount
                     ? `<div><dt>Precio normal</dt><dd>${esc(money(list))}</dd></div>
-                       <div class="bk-visit__discount"><dt>${esc(percent)}% dcto. por ${lines.length} servicios</dt>
+                       <div class="bk-visit__discount"><dt>${esc(percent)}% dcto. en cortes y masajes</dt>
                            <dd>−${esc(money(discount))}</dd></div>`
                     : ''}
                 <div class="bk-visit__total"><dt>Total</dt><dd>${esc(totalText)}</dd></div>
             </dl>
-            ${!discount && lines.length > 1 && lines.every((line) => line.is_promo)
-                ? `<p class="bk-visit__note">Las promociones mantienen su precio: el ${esc(MULTI_PERCENT)}% dcto. es para los servicios sin promoción.</p>`
+            ${!discount && lines.length > 1 && MULTI_PERCENT
+                ? `<p class="bk-visit__note">${lines.some((line) => line.is_promo)
+                      ? 'Con una promoción no se suman otros descuentos.'
+                      : `El ${esc(MULTI_PERCENT)}% dcto. aplica a cortes y masajes cuando van con color, mechas, alisado o botox, o con otro corte o masaje.`}</p>`
                 : ''}`;
     }
 
     /**
-     * Whether another service can join the visit (10% off the ones that are not a promotion). The button to add it
+     * Whether another service can join the visit (10% off cuts and massages, see Visit_pricing). The button to add it
      * sits in the bottom bar, next to «Continuar», where the client looks.
      */
     function canAddService() {
@@ -1220,10 +1233,38 @@ App.Pages.Booking = (function () {
                         ${esc(price)}
                         ${item.is_promo
                             ? '<small>Promoción</small>'
-                            : `<small class="bk-svc__off">−${esc(MULTI_PERCENT)}%</small>`}
+                            : addTag(item)}
                     </span>
                 </button>
             </li>`;
+    }
+
+    /**
+     * What adding a service does to the 10% dcto.: "−10%" when it gets it, "−10% a tu corte" when it gives it to the
+     * services already chosen, nothing otherwise. Only the types matter, so the prices here are placeholders.
+     */
+    function addTag(item) {
+        const roleItem = (entry) => ({id: entry.id, name: '', price: 1000, duration: 0, is_promo: entry.is_promo, visit_role: entry.visit_role});
+        const current = visitIds().map(service).filter(Boolean).map(roleItem);
+        const before = VisitPricing.quote(current, MULTI_PERCENT);
+        const after = VisitPricing.quote([...current, roleItem(item)], MULTI_PERCENT);
+
+        if (after.discount_total <= before.discount_total) {
+            return '';
+        }
+
+        if (after.lines[after.lines.length - 1].discount_amount > 0) {
+            return `<small class="bk-svc__off">−${esc(MULTI_PERCENT)}%</small>`;
+        }
+
+        const gaining = after.lines.filter((line, index) => line.discount_amount > 0 && !before.lines[index]?.discount_amount);
+        const word = gaining.every((line) => line.visit_role === 'cut')
+            ? 'tu corte'
+            : gaining.every((line) => line.visit_role === 'massage')
+              ? 'tu masaje'
+              : 'tu corte y masaje';
+
+        return `<small class="bk-svc__off">−${esc(MULTI_PERCENT)}% a ${word}</small>`;
     }
 
     function renderAddList() {
@@ -1270,7 +1311,11 @@ App.Pages.Booking = (function () {
             return;
         }
 
-        $('#bk-add-eyebrow').text(MULTI_PERCENT + '% dcto. en los servicios sin promoción');
+        $('#bk-add-eyebrow').text(
+            visitIds().some((id) => service(id)?.is_promo)
+                ? 'Con una promoción no se suman otros descuentos'
+                : 'Cortes y masajes con ' + MULTI_PERCENT + '% dcto.',
+        );
         $addSearch.val('');
         renderAddList();
         $('#bk-add-title').attr('tabindex', '-1').trigger('focus');

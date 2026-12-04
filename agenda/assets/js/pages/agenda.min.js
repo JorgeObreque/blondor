@@ -300,6 +300,7 @@ App.Pages.Agenda = (function () {
                     duration: variant ? variant.duration || item.duration : item.duration,
                     price_type: item.price_type,
                     is_promo: item.is_promo,
+                    visit_role: item.visit_role,
                     hair_length: variant ? variant.hair_length : null,
                     has_variants: Boolean(item.variants && item.variants.length),
                 };
@@ -995,6 +996,29 @@ App.Pages.Agenda = (function () {
 
     // Step 2: service.
 
+    /**
+     * " · −10%" when the service gets the 10% dcto. of the visit, " · −10% a la visita" when it gives it to the
+     * services already chosen (only the types matter: the prices are placeholders).
+     */
+    function addTag(item, chosen) {
+        if (!MULTI_PERCENT) {
+            return '';
+        }
+
+        const roleItem = (entry) => ({id: entry.id, name: '', price: 1000, duration: 0, is_promo: entry.is_promo, visit_role: entry.visit_role});
+        const current = chosen.map(service).filter(Boolean).map(roleItem);
+        const before = VisitPricing.quote(current, MULTI_PERCENT);
+        const after = VisitPricing.quote([...current, roleItem(item)], MULTI_PERCENT);
+
+        if (after.discount_total <= before.discount_total) {
+            return '';
+        }
+
+        return after.lines[after.lines.length - 1].discount_amount > 0
+            ? ` · −${MULTI_PERCENT}%`
+            : ` · −${MULTI_PERCENT}% a la visita`;
+    }
+
     function renderServiceStep() {
         const prov = provider(state.providerId);
         const adding = wizard.adding;
@@ -1005,6 +1029,8 @@ App.Pages.Agenda = (function () {
                 // Adding: not twice, and with a hair length in common with the visit.
                 (!adding ||
                     (!chosen.includes(item.id) &&
+                        // A visit is one person: one cut.
+                        VisitPricing.canJoin(chosen.map(service).filter(Boolean), item) &&
                         (!(item.variants || []).length ||
                             !chosen.some((id) => (service(id)?.variants || []).length) ||
                             visitLengths([...chosen, item.id]).length > 0))),
@@ -1022,7 +1048,7 @@ App.Pages.Agenda = (function () {
         $wizardBody.html(`
             <h2>${adding ? 'Agregar otro servicio' : '¿Qué se va a hacer?'}</h2>
             ${adding && MULTI_PERCENT
-                ? `<p class="wizard-hint">${MULTI_PERCENT}% dcto. en los servicios que no son promoción.</p>`
+                ? `<p class="wizard-hint">${MULTI_PERCENT}% dcto. en cortes y masajes cuando van con color, mechas, alisado o botox, o con otro corte o masaje. Con una promoción no hay descuento.</p>`
                 : ''}
             ${
                 fav && allowed.includes(fav)
@@ -1051,7 +1077,7 @@ App.Pages.Agenda = (function () {
                             <span class="wizard-option__text">
                                 <span class="wizard-option__title">${esc(item.name)}</span>
                                 <span class="wizard-option__sub">${duration(item.duration)}${
-                                    adding ? (item.is_promo ? ' · promoción' : MULTI_PERCENT ? ' · −' + MULTI_PERCENT + '%' : '') : ''
+                                    adding ? (item.is_promo ? ' · promoción' : addTag(item, chosen)) : ''
                                 }</span>
                             </span>
                             ${
@@ -1129,7 +1155,7 @@ App.Pages.Agenda = (function () {
         return `<button type="button" class="agenda-add ${extraClass}" id="${id}">
                     <span class="agenda-add__plus" aria-hidden="true">+</span>
                     <span class="agenda-add__text"><strong>Agregar servicio</strong>${
-                        MULTI_PERCENT ? `<small>${MULTI_PERCENT}% dcto.</small>` : ''
+                        MULTI_PERCENT ? `<small>Corte o masaje −${MULTI_PERCENT}%</small>` : ''
                     }</span>
                 </button>`;
     }
@@ -1682,7 +1708,7 @@ App.Pages.Agenda = (function () {
                     </li>`,
                     )
                     .join('')}
-                ${item.discount ? `<li class="detail-visit__off"><span>Dcto. por ${lines.length} servicios</span><span>−${money(item.discount)}</span></li>` : ''}
+                ${item.discount ? `<li class="detail-visit__off"><span>Dcto. cortes y masajes</span><span>−${money(item.discount)}</span></li>` : ''}
             </ul>`;
     }
 

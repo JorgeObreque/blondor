@@ -34,7 +34,7 @@ $exact = !in_array(false, array_map(fn($line) => !empty($line['price_exact']), $
             <?php endforeach; ?>
             <?php if ($discount > 0): ?>
                 <tr>
-                    <td style="padding: 2px 16px 2px 0; color: #a2470f; font-weight: bold;">Dcto. por <?= count($lines) ?> servicios</td>
+                    <td style="padding: 2px 16px 2px 0; color: #a2470f; font-weight: bold;">Dcto. cortes y masajes</td>
                     <td style="padding: 2px 0; text-align: right; color: #a2470f; font-weight: bold;">−<?= e($money($discount)) ?></td>
                 </tr>
             <?php endif; ?>

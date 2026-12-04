@@ -1,10 +1,13 @@
 /* ----------------------------------------------------------------------------
  * Blondor - Prueba de navegador de una visita con varios servicios (solo local).
  *
- * Recorre: link de la promo (?service=62) → «Agregar otro servicio» → botox (pide el largo) → desglose con 10% →
- * hora → datos → paso de pago con las líneas que calculó el servidor. No llega a Webpay: suelta la hora al final.
+ * Recorre: link del corte niñas (?service=12) → «Agregar servicio» (sin otros cortes: una persona) → masaje
+ * hidratante (pide el largo) → desglose con 10% sobre corte + masaje → hora → datos → paso de pago con las líneas
+ * que calculó el servidor. No llega a Webpay: suelta la hora al final. Al final revisa que con la promo 62 no se
+ * ofrece descuento (no hay descuentos sobre descuentos).
  *
- * Requiere multi_service_online = 1 en la base local, la promo 62 con is_promo = 1 y el botox (25) con precio por largo.
+ * Requiere multi_service_online = 1 en la base local, el corte niñas (12) como «cut», el masaje hidratante (26)
+ * como «massage» con precio por largo y la promo 62 con is_promo = 1.
  *
  * Uso:
  *   node scripts/tests/booking_multi_browser.js [http://localhost:8088] [carpeta de capturas]
@@ -19,8 +22,9 @@ if (parsedBase.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(pars
     throw new Error('Estas pruebas solo admiten HTTP local en el puerto 8088.');
 }
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
+const START_ID = Number(process.env.START_ID || 12);
 const PROMO_ID = Number(process.env.PROMO_ID || 62);
-const EXTRA_NAME = process.env.EXTRA_NAME || 'botox capilar';
+const EXTRA_NAME = process.env.EXTRA_NAME || 'masaje hidratante';
 
 let passed = 0;
 const failed = [];
@@ -72,21 +76,28 @@ async function main() {
     });
 
     try {
-        // 1. El link de la promo cae en el paso de hora, con el botón para agregar otro servicio.
-        await page.goto(BASE_URL + '/index.php/booking?service=' + PROMO_ID, {waitUntil: 'networkidle2'});
+        // 1. El link del servicio cae en el paso de hora, con el botón para agregar otro servicio.
+        await page.goto(BASE_URL + '/index.php/booking?service=' + START_ID, {waitUntil: 'networkidle2'});
         await page.waitForSelector('.bk-step[data-step="time"]:not([hidden])', {timeout: 15000});
         await page.waitForSelector('#bk-bar-add', {visible: true, timeout: 10000});
-        check(true, 'el link de la promo muestra «Agregar servicio» junto a «Continuar»');
+        check(true, 'el link del corte muestra «Agregar servicio» junto a «Continuar»');
+        const barSmall = await text(page, '#bk-bar-add small');
+        check(/Corte o masaje −10%/.test(barSmall), 'el botón dice «' + barSmall + '»');
         await page.waitForFunction(() => document.querySelectorAll('#bk-slots .bk-slot').length > 0, {timeout: 30000});
         const singleHours = await page.$$eval('#bk-slots .bk-slot', (items) => items.map((item) => item.dataset.time));
         const singleDay = await page.$eval('.bk-day[aria-checked="true"]', (item) => item.dataset.date);
         await shot(page, '1-promo');
 
-        // 2. Agregar el botox: la hoja lista los servicios con −10% y el botox pide el largo.
+        // 2. Agregar el masaje: la hoja no ofrece otro corte, el masaje dice −10% y el color «−10% a tu corte».
         await page.click('#bk-bar-add');
         await page.waitForSelector('#bk-add-sheet:not([hidden]) [data-add]', {timeout: 5000});
-        const offTags = await page.$$eval('#bk-add-list .bk-svc__off', (items) => items.length);
-        check(offTags > 0, 'la hoja muestra servicios con −10% (' + offTags + ')');
+        const offered = await page.$$eval('#bk-add-list [data-add]', (items) =>
+            items.map((item) => item.textContent.replace(/\s+/g, ' ').trim().toLowerCase()),
+        );
+        check(!offered.some((item) => /^corte /.test(item)), 'la hoja no ofrece otro corte (una visita es una persona)');
+        check(offered.some((item) => item.startsWith('masaje hidratante') && /−10%/.test(item)), 'el masaje dice −10%');
+        check(offered.some((item) => /^color raiz/.test(item) && /−10% a tu corte/.test(item)), 'el color dice «−10% a tu corte»');
+        check(offered.some((item) => /^brushing/.test(item) && !/−10%/.test(item)), 'el brushing no tiene descuento');
         await shot(page, '2-add-sheet');
 
         await page.type('#bk-add-search', EXTRA_NAME);
@@ -106,18 +117,18 @@ async function main() {
         await page.click('#bk-length-sheet [data-length="medium"]');
         await sleep(300);
 
-        // 3. El desglose: 2 líneas, la promo sin descuento, el botox con 10%.
+        // 3. El desglose: 2 líneas, corte y masaje con 10% sobre los dos.
         const lines = await page.$$eval('#bk-visit .bk-visit__line', (items) =>
             items.map((item) => item.textContent.replace(/\s+/g, ' ').trim()),
         );
         console.log('     líneas: ' + JSON.stringify(lines));
         check(lines.length === 2, 'la visita muestra 2 servicios');
-        check(!/\$[\d.]+ \$/.test(lines[0]), 'la promo conserva su precio (sin tachado)');
-        check(Boolean(await page.$('#bk-visit .bk-visit__line:nth-child(2) s')), 'el botox muestra su precio normal tachado');
+        check(Boolean(await page.$('#bk-visit .bk-visit__line:nth-child(1) s')), 'el corte muestra su precio normal tachado');
+        check(Boolean(await page.$('#bk-visit .bk-visit__line:nth-child(2) s')), 'el masaje muestra su precio normal tachado');
         const discount = await text(page, '#bk-visit .bk-visit__discount');
         const total = await text(page, '#bk-visit .bk-visit__total');
         console.log('     ' + discount + ' | ' + total);
-        check(/10% dcto\. por 2 servicios/.test(discount), 'el desglose muestra el 10% dcto.');
+        check(/10% dcto\. en cortes y masajes/.test(discount), 'el desglose muestra el 10% dcto. en cortes y masajes');
 
         await page.waitForFunction(() => document.querySelectorAll('#bk-slots .bk-slot').length > 0, {timeout: 30000});
         const visitHours = await page.$$eval('#bk-slots .bk-slot', (items) => items.map((item) => item.dataset.time));
@@ -125,7 +136,7 @@ async function main() {
         if (visitDay === singleDay) {
             check(
                 visitHours[visitHours.length - 1] < singleHours[singleHours.length - 1],
-                'la última hora de la visita (' + visitHours[visitHours.length - 1] + ') es antes que la de la promo sola (' +
+                'la última hora de la visita (' + visitHours[visitHours.length - 1] + ') es antes que la del corte solo (' +
                     singleHours[singleHours.length - 1] + ')',
             );
         }
@@ -171,6 +182,16 @@ async function main() {
         // Suelta la hora.
         await page.goBack();
         await sleep(800);
+
+        // 6. Con una promoción no se suman descuentos.
+        await page.goto(BASE_URL + '/index.php/booking?service=' + PROMO_ID, {waitUntil: 'networkidle2'});
+        await page.waitForSelector('#bk-bar-add', {visible: true, timeout: 15000});
+        check((await text(page, '#bk-bar-add small')) === '', 'con la promo el botón no promete descuento');
+        await page.click('#bk-bar-add');
+        await page.waitForSelector('#bk-add-sheet:not([hidden]) [data-add]', {timeout: 5000});
+        const promoEyebrow = await text(page, '#bk-add-eyebrow');
+        const promoTags = await page.$$eval('#bk-add-list .bk-svc__off', (items) => items.length);
+        check(/no se suman/.test(promoEyebrow) && promoTags === 0, 'con la promo la hoja avisa «' + promoEyebrow + '» y no muestra −10%');
 
         check(!errors.length, 'sin errores de JavaScript');
     } catch (error) {

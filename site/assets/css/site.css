@@ -798,6 +798,30 @@ p {
   color: var(--price);
 }
 
+.promo__rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.promo__rules li {
+  position: relative;
+  padding-left: 20px;
+}
+
+.promo__rules li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  font-weight: 800;
+  color: var(--blue);
+}
+
 .promo__fine {
   font-size: 12px;
   color: var(--muted);

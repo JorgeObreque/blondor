@@ -56,6 +56,14 @@ App.Pages.ServicePrices = (function () {
     const DURATIONS = [15, 30, 45, 60, 90, 120, 180];
 
     // ISO weekdays, like the agenda stores them (1 = lunes).
+    // Blondor: the type of a service in a visit of several services (decides the 10% dcto., see Visit_pricing).
+    const VISIT_ROLES = [
+        {value: 'primary', label: 'Primario (color, mechas, alisado, botox)'},
+        {value: 'cut', label: 'Corte (secundario, lleva el dcto.)'},
+        {value: 'massage', label: 'Masaje (secundario, lleva el dcto.)'},
+        {value: 'none', label: 'No participa del dcto.'},
+    ];
+
     const WEEKDAYS = [
         {value: 1, label: 'Lun'},
         {value: 2, label: 'Mar'},
@@ -608,7 +616,7 @@ App.Pages.ServicePrices = (function () {
         if (!canEdit) {
             $visit.html(
                 percent
-                    ? `<p class="prices-visit__text">Visitas con 2 o más servicios: ${percent}% dcto. en los que no son promoción.</p>`
+                    ? `<p class="prices-visit__text">Visitas con 2 o más servicios: ${percent}% dcto. en cortes y masajes que van con un primario o con otro corte o masaje.</p>`
                     : '',
             );
             return;
@@ -620,7 +628,7 @@ App.Pages.ServicePrices = (function () {
                 <label class="prices-visit__percent">
                     <input type="number" id="visit-percent" min="0" max="50" step="1" inputmode="numeric"
                            value="${percent}" aria-label="Descuento por visita">
-                    <span>% dcto. en cada servicio que no es promoción</span>
+                    <span>% dcto. en cortes y masajes (con un primario o con otro corte o masaje)</span>
                 </label>
                 <label class="prices-toggle">
                     <input type="checkbox" id="visit-online" ${visitSettings.online ? 'checked' : ''}>
@@ -848,13 +856,24 @@ App.Pages.ServicePrices = (function () {
                     <small class="prices-promo__hint">La hora más tarde a la que puede empezar al reservar online. Vacío = sin límite. El equipo puede agendar más tarde desde la agenda.</small>
                 </label>
 
+                <label class="wizard-field">
+                    <span>En una visita de varios servicios</span>
+                    <select id="edit-visit-role" class="prices-select">
+                        ${VISIT_ROLES.map(
+                            (role) =>
+                                `<option value="${role.value}" ${(item.visit_role || 'none') === role.value ? 'selected' : ''}>${role.label}</option>`,
+                        ).join('')}
+                    </select>
+                    <small class="prices-promo__hint">Cortes y masajes llevan ${Number(visitSettings.percent) || 10}% dcto. cuando van con un primario (color, mechas, alisado, botox) o con otro corte o masaje. Con una promoción en la visita no hay descuento.</small>
+                </label>
+
                 <label class="prices-toggle">
                     <input type="checkbox" id="edit-promo" ${item.is_promo ? 'checked' : ''}>
                     <span>
                         <strong>¿Es promoción?</strong>
                         <span>Permite limitar los días y los cupos diarios en que se puede agendar.${
                             Number(visitSettings.percent)
-                                ? ` En una visita de varios servicios conserva su precio (no recibe el ${Number(visitSettings.percent)}% dcto.).`
+                                ? ` En una visita de varios servicios conserva su precio y la visita no lleva el ${Number(visitSettings.percent)}% dcto.`
                                 : ''
                         }</span>
                     </span>
@@ -986,6 +1005,12 @@ App.Pages.ServicePrices = (function () {
 
         if (latest !== (item.latest_start_time || null)) {
             change.latest_start_time = latest || '';
+        }
+
+        const visitRole = $edit.find('#edit-visit-role').val() || 'none';
+
+        if (visitRole !== (item.visit_role || 'none')) {
+            change.visit_role = visitRole;
         }
 
         const promo = $edit.find('#edit-promo').prop('checked');
