@@ -76,6 +76,7 @@ class Multi_service_selftest extends Payments_selftest
                 'test_staff_cannot_go_below_what_was_paid',
                 'test_staff_reschedule_keeps_a_paid_visit',
                 'test_catalog_price_change_reprices_unpaid_visits',
+                'test_emails_and_calendar_show_the_services',
             ] as $test) {
                 try {
                     $this->$test();
@@ -780,6 +781,44 @@ class Multi_service_selftest extends Payments_selftest
             $this->CI->service_catalog_model->save_changes([['id' => $cheap, 'price' => 5000]], $this->fixtures['provider_id']);
             $this->CI->appointments_model->delete((int) $unpaid['id']);
         }
+    }
+
+    private function test_emails_and_calendar_show_the_services(): void
+    {
+        $quote = $this->CI->visit_services->resolve($this->ids(['exact', 'promo']), null, false);
+
+        $text = $this->CI->visit_services->lines_text($quote['lines']);
+
+        $this->ok(str_contains($text, '$45.000 → $40.500'), 'El calendario muestra el precio normal y el con 10%: ' . $text);
+        $this->ok(str_contains($text, '(promoción)'), 'Y marca la promoción');
+        $this->ok(str_contains($text, 'Total: $68.490'), 'Y el total');
+        $this->equals('', $this->CI->visit_services->lines_text([$quote['lines'][0]]), 'Un solo servicio no agrega detalle');
+
+        $html = $this->CI->load->view('components/visit_lines_email', ['lines' => $quote['lines']], true);
+
+        $this->ok(str_contains($html, 'Dcto. por 2 servicios'), 'El correo muestra el descuento');
+        $this->ok(str_contains($html, '$68.490'), 'Y el total');
+
+        // The whole email of a saved appointment, with the services of the visit.
+        $service = $this->CI->services_model->find($this->ids(['exact'])[0]);
+        $service['name'] = $quote['label'];
+        $service['visit_lines'] = $quote['lines'];
+        $slot = $this->visit_slot(60);
+
+        $email = $this->CI->load->view('emails/appointment_saved_email', [
+            'subject' => 'Prueba',
+            'message' => 'Prueba',
+            'appointment' => ['start_datetime' => $slot[0], 'end_datetime' => $slot[1], 'hair_length' => null, 'notes' => ''],
+            'service' => $service,
+            'provider' => ['first_name' => 'zz', 'last_name' => 'test'],
+            'customer' => ['first_name' => 'zz', 'last_name' => 'test', 'email' => 'zz@blondor.test', 'phone_number' => '', 'address' => ''],
+            'settings' => ['company_name' => 'Blondor', 'company_link' => '', 'company_email' => '', 'date_format' => 'DMY', 'time_format' => 'military'],
+            'timezone' => 'America/Santiago',
+            'appointment_link' => '#',
+        ], true);
+
+        $this->ok(str_contains($email, 'Detalle') && str_contains($email, 'Dcto. por 2 servicios'),
+            'El correo de la cita trae el detalle de la visita');
     }
 
     private function test_online_switch_off_refuses_a_visit(): void

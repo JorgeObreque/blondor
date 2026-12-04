@@ -534,6 +534,36 @@ class Visit_services
     }
 
     /**
+     * The services of a visit as plain text (Google Calendar event): one per line with its price, the discount and
+     * the total. Empty for a one service appointment.
+     */
+    public function lines_text(array $lines): string
+    {
+        if (count($lines) < 2) {
+            return '';
+        }
+
+        $money = fn($value) => '$' . number_format((float) $value, 0, ',', '.');
+
+        $text = array_map(
+            fn($line) => '• ' . $line['service_name'] . (!empty($line['is_promo']) ? ' (promoción)' : '') . ': ' .
+                (!empty($line['discount_amount']) ? $money($line['list_price']) . ' → ' : '') .
+                (empty($line['price_exact']) ? 'desde ' : '') . $money($line['price']),
+            $lines,
+        );
+
+        $discount = array_sum(array_map(fn($line) => (int) ($line['discount_amount'] ?? 0), $lines));
+
+        if ($discount > 0) {
+            $text[] = 'Dcto. por ' . count($lines) . ' servicios: −' . $money($discount);
+        }
+
+        $text[] = 'Total: ' . $money(array_sum(array_map(fn($line) => (float) ($line['price'] ?? 0), $lines)));
+
+        return implode("\n", $text);
+    }
+
+    /**
      * "Corte mujer + Botox capilar".
      */
     public function label(array $lines): string

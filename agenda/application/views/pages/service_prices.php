@@ -32,6 +32,9 @@
 
     <div id="prices-cleanup-banner"></div>
 
+    <!-- Blondor: visitas con varios servicios (10% dcto. en los que no son promoción). -->
+    <div id="prices-visit"></div>
+
     <main id="prices-list" class="prices-list" aria-live="polite"></main>
 
     <button type="button" id="prices-adjust" class="agenda-fab" hidden>

@@ -27,6 +27,7 @@ class Service_prices extends EA_Controller
         $this->load->model('roles_model');
 
         $this->load->library('accounts');
+        $this->load->library('visit_services');
     }
 
     /**
@@ -61,6 +62,8 @@ class Service_prices extends EA_Controller
             'catalog_categories' => $categories,
             'catalog_can_edit' => can('edit', PRIV_SERVICES),
             'catalog_recent_months' => Service_catalog_model::RECENT_MONTHS,
+            // Blondor: visits with several services.
+            'visit_settings' => $this->visit_settings(),
         ]);
 
         html_vars([
@@ -94,5 +97,43 @@ class Service_prices extends EA_Controller
         } catch (Throwable $e) {
             json_exception($e);
         }
+    }
+
+    /**
+     * Blondor: save the rule of the visits with several services: the discount of each service that is not a
+     * promotion (0 to 50%) and whether clients can book several services online.
+     */
+    public function save_visit_settings(): void
+    {
+        try {
+            if (cannot('edit', PRIV_SERVICES)) {
+                abort(403, 'Forbidden');
+            }
+
+            $percent = request('percent');
+
+            if (!is_numeric($percent) || (float) $percent < 0 || (float) $percent > 50) {
+                throw new InvalidArgumentException('El descuento va de 0 a 50%.');
+            }
+
+            $percent = round((float) $percent, 1);
+
+            setting([
+                'multi_service_discount_percent' => (string) ($percent == (int) $percent ? (int) $percent : $percent),
+                'multi_service_online' => filter_var(request('online'), FILTER_VALIDATE_BOOLEAN) ? '1' : '0',
+            ]);
+
+            json_response(['success' => true, 'visit_settings' => $this->visit_settings()]);
+        } catch (Throwable $e) {
+            json_exception($e);
+        }
+    }
+
+    private function visit_settings(): array
+    {
+        return [
+            'percent' => $this->visit_services->percent(),
+            'online' => $this->visit_services->online_enabled(),
+        ];
     }
 }

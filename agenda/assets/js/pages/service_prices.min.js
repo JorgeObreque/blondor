@@ -31,6 +31,8 @@ App.Pages.ServicePrices = (function () {
     const categories = vars('catalog_categories') || [];
     const canEdit = !!vars('catalog_can_edit');
     const recentMonths = vars('catalog_recent_months') || 6;
+    // Blondor: the rule of the visits with several services ({percent, online}).
+    const visitSettings = {...(vars('visit_settings') || {percent: 0, online: false})};
 
     /**
      * Families group services that are variants of one another. The first match wins; "strip" is removed from the
@@ -167,6 +169,11 @@ App.Pages.ServicePrices = (function () {
     }
 
     function familyOf(item) {
+        // Blondor: a service marked as promotion goes with the promotions, whatever its name says.
+        if (item.is_promo) {
+            return FAMILIES.find((family) => family.key === 'promo');
+        }
+
         const name = normalize(item.name);
 
         return FAMILIES.find((family) => family.test.test(name));
@@ -590,7 +597,72 @@ App.Pages.ServicePrices = (function () {
         `);
     }
 
+    /**
+     * Blondor: «Visitas con 2 o más servicios»: the discount of the services that are not a promotion and whether
+     * clients can book several services online.
+     */
+    function renderVisitSettings() {
+        const $visit = $('#prices-visit');
+        const percent = Number(visitSettings.percent) || 0;
+
+        if (!canEdit) {
+            $visit.html(
+                percent
+                    ? `<p class="prices-visit__text">Visitas con 2 o más servicios: ${percent}% dcto. en los que no son promoción.</p>`
+                    : '',
+            );
+            return;
+        }
+
+        $visit.html(`
+            <form class="prices-visit" id="prices-visit-form">
+                <p class="prices-visit__title">Visitas con 2 o más servicios</p>
+                <label class="prices-visit__percent">
+                    <input type="number" id="visit-percent" min="0" max="50" step="1" inputmode="numeric"
+                           value="${percent}" aria-label="Descuento por visita">
+                    <span>% dcto. en cada servicio que no es promoción</span>
+                </label>
+                <label class="prices-toggle">
+                    <input type="checkbox" id="visit-online" ${visitSettings.online ? 'checked' : ''}>
+                    <span>
+                        <strong>Reserva online de varios servicios</strong>
+                        <span>Las clientas ven «Agregar otro servicio» al reservar. El equipo siempre puede agendarlos.</span>
+                    </span>
+                </label>
+                <small class="prices-promo__hint">Las promociones conservan su precio pero cuentan para llegar a 2. El cambio vale para las reservas nuevas y las citas que se editen; las pagadas no cambian.</small>
+                <button type="submit" class="agenda-primary prices-visit__save">Guardar</button>
+            </form>
+        `);
+    }
+
+    function saveVisitSettings() {
+        const percent = Number($('#visit-percent').val());
+        const online = $('#visit-online').prop('checked');
+
+        if (!Number.isFinite(percent) || percent < 0 || percent > 50) {
+            toast('El descuento va de 0 a 50%.', {error: true});
+            return;
+        }
+
+        const $button = $('#prices-visit-form .prices-visit__save').prop('disabled', true);
+
+        App.Http.ServicePrices.saveVisitSettings(percent, online)
+            .then((response) => {
+                Object.assign(visitSettings, response.visit_settings);
+                renderVisitSettings();
+                toast(
+                    'Visitas de varios servicios: ' + visitSettings.percent + '% dcto.' +
+                        (visitSettings.online ? ', reserva online activa' : ', solo el equipo'),
+                );
+            })
+            .catch((error) => {
+                $button.prop('disabled', false);
+                toast(error.message, {error: true});
+            });
+    }
+
     function render() {
+        renderVisitSettings();
         renderFilters();
         renderList();
         renderSelectbar();
@@ -780,7 +852,11 @@ App.Pages.ServicePrices = (function () {
                     <input type="checkbox" id="edit-promo" ${item.is_promo ? 'checked' : ''}>
                     <span>
                         <strong>¿Es promoción?</strong>
-                        <span>Permite limitar los días y los cupos diarios en que se puede agendar.</span>
+                        <span>Permite limitar los días y los cupos diarios en que se puede agendar.${
+                            Number(visitSettings.percent)
+                                ? ` En una visita de varios servicios conserva su precio (no recibe el ${Number(visitSettings.percent)}% dcto.).`
+                                : ''
+                        }</span>
                     </span>
                 </label>
 
@@ -1269,6 +1345,11 @@ App.Pages.ServicePrices = (function () {
     }
 
     function bindEvents() {
+        $('#prices-visit').on('submit', '#prices-visit-form', (event) => {
+            event.preventDefault();
+            saveVisitSettings();
+        });
+
         $filters.on('click', '[data-filter]', (event) => {
             state.filter = $(event.currentTarget).data('filter');
 

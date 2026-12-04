@@ -136,6 +136,16 @@ class Google_sync
     }
 
     /**
+     * Blondor: the notes of the appointment and, for a visit with several services, each one with its price.
+     */
+    protected function event_description(array $appointment, array $service): string
+    {
+        $visit = $this->CI->visit_services->lines_text($service['visit_lines'] ?? []);
+
+        return trim(implode("\n\n", array_filter([(string) ($appointment['notes'] ?? ''), $visit])));
+    }
+
+    /**
      * Add an appointment record to its providers Google Calendar account.
      *
      * This method checks whether the appointment's provider has enabled the Google Sync utility of Easy!Appointments
@@ -161,7 +171,7 @@ class Google_sync
     ): Event {
         $event = new Google_Service_Calendar_Event();
         $event->setSummary(!empty($service) ? $service['name'] : 'Unavailable');
-        $event->setDescription($appointment['notes']);
+        $event->setDescription($this->event_description($appointment, $service));
         $event->setLocation($appointment['location'] ?? $settings['company_name']);
 
         $timezone = new DateTimeZone($provider['timezone']);
@@ -223,7 +233,7 @@ class Google_sync
         );
 
         $event->setSummary($service['name']);
-        $event->setDescription($appointment['notes']);
+        $event->setDescription($this->event_description($appointment, $service));
         $event->setLocation($appointment['location'] ?? $settings['company_name']);
 
         $timezone = new DateTimeZone($provider['timezone']);

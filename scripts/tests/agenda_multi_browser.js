@@ -198,6 +198,22 @@ $stmt->bind_param('isss', $id, $input['username'], $hash, $salt); $stmt->execute
         check(after.status === 'Agendado', 'agregar un servicio no la deja «Reagendado» (' + after.status + ')');
         check(after.price > appointment.price, 'y el total sube ($' + appointment.price + ' → $' + after.price + ')');
 
+        // 5. /precios: la regla de las visitas y las promociones agrupadas por su marca.
+        await page.goto(BASE_URL + '/index.php/precios', {waitUntil: 'networkidle2'});
+        await page.waitForSelector('#prices-visit-form', {visible: true, timeout: 10000});
+        const percent = await page.$eval('#visit-percent', (item) => Number(item.value));
+        check(percent > 0, '/precios muestra el % dcto. de las visitas (' + percent + '%)');
+        const promoGroup = await page.evaluate(() => {
+            const title = Array.from(document.querySelectorAll('.prices-group__title')).find((item) => /Promociones/.test(item.textContent));
+            return title ? title.closest('.prices-group').innerText.replace(/\s+/g, ' ').slice(0, 200) : '';
+        });
+        console.log('     ' + promoGroup);
+        check(/promociones/i.test(promoGroup) && /balayage promo/i.test(promoGroup), 'las promociones marcadas (Balayage promo) van al grupo Promociones');
+        await page.click('#prices-visit-form .prices-visit__save');
+        await page.waitForFunction(() => /Visitas de varios servicios/.test(document.querySelector('#prices-toast')?.innerText || ''), {timeout: 10000});
+        check(true, 'guardar la regla responde: ' + (await page.$eval('#prices-toast', (item) => item.innerText)));
+        await shot(page, '4-prices');
+
         check(!errors.length, 'sin errores de JavaScript' + (errors.length ? ': ' + errors.join(' | ') : ''));
     } catch (error) {
         failed.push(error.message);

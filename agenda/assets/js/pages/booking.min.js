@@ -488,6 +488,11 @@ App.Pages.Booking = (function () {
     }
 
     function familyOf(item) {
+        // Blondor: a service marked as promotion goes with the promotions, whatever its name says.
+        if (item.is_promo) {
+            return FAMILIES.find((family) => family.key === 'promo');
+        }
+
         const name = normalize(item.name);
 
         return FAMILIES.find((family) => family.test.test(name));

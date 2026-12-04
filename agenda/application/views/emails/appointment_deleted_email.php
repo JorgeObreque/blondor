@@ -47,6 +47,9 @@
                     <?= e($service['name']) ?><?= !empty($appointment['hair_length']) ? ' · ' . e(Service_variants_model::label($appointment['hair_length'])) : '' ?>
                 </td>
             </tr>
+            <?php if (count($service['visit_lines'] ?? []) > 1): ?>
+                <?php component('visit_lines_email', ['lines' => $service['visit_lines']]); ?>
+            <?php endif; ?>
             <tr>
                 <td class="label" style="padding: 3px;font-weight: bold;">
                     <?= lang('provider') ?>

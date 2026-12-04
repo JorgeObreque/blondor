@@ -26,11 +26,27 @@ App.Http.ServicePrices = (function () {
                 : change;
         });
 
+        return post('service_prices/save', {changes});
+    }
+
+    /**
+     * Blondor: the rule of the visits with several services.
+     *
+     * @param {Number} percent Discount of each service that is not a promotion (0 to 50).
+     * @param {Boolean} online Whether clients can book several services online.
+     *
+     * @return {Promise<Object>}
+     */
+    function saveVisitSettings(percent, online) {
+        return post('service_prices/save_visit_settings', {percent, online: online ? 1 : 0});
+    }
+
+    function post(path, data) {
         return new Promise((resolve, reject) => {
             $.ajax({
-                url: App.Utils.Url.siteUrl('service_prices/save'),
+                url: App.Utils.Url.siteUrl(path),
                 method: 'POST',
-                data: {csrf_token: vars('csrf_token'), changes},
+                data: {csrf_token: vars('csrf_token'), ...data},
                 dataType: 'json',
                 timeout: 20000,
                 global: false,
@@ -56,5 +72,6 @@ App.Http.ServicePrices = (function () {
 
     return {
         save,
+        saveVisitSettings,
     };
 })();

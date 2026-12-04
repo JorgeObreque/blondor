@@ -711,3 +711,63 @@
 body:has(#prices-page) #footer {
   display: none;
 }
+
+/* Blondor: visitas con 2 o más servicios ------------------------------------------------------ */
+
+#prices-visit:empty {
+  display: none;
+}
+
+#prices-visit {
+  padding: 10px 16px 0;
+}
+
+.prices-visit {
+  margin: 0;
+  border: 1px solid var(--ag-line);
+  border-radius: var(--ag-radius);
+  background: var(--ag-surface);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prices-visit__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ag-ink);
+}
+
+.prices-visit__text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ag-muted);
+}
+
+.prices-visit__percent {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ag-ink-2);
+}
+
+.prices-visit__percent input {
+  width: 72px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--ag-line);
+  border-radius: 10px;
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.prices-visit__save {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 20px;
+}
