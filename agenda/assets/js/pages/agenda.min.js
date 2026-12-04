@@ -1070,8 +1070,9 @@ App.Pages.Agenda = (function () {
     // Step 3: time.
 
     /**
-     * Blondor: the services of the visit (each one with its price and a button to remove it), the discount, the total
-     * and «Agregar servicio». For a paid appointment, what was paid and the new balance.
+     * Blondor: the services of the visit (each one with its price and a button to remove it), the discount and the
+     * total. For a paid appointment, what was paid and the new balance. «Agregar servicio» is in the footer, next to
+     * «Confirmar cita».
      */
     function visitBlock() {
         const ids = visitIds();
@@ -1118,12 +1119,19 @@ App.Pages.Agenda = (function () {
         return `
             ${ids.length > 1 ? '<h2>Servicios</h2>' : ''}
             ${lines}
-            ${money_}
-            ${ids.length < VisitPricing.MAX_SERVICES
-                ? `<button type="button" class="wizard-link" id="wizard-add-service">+ Agregar servicio${
-                      MULTI_PERCENT ? ` · ${MULTI_PERCENT}% dcto.` : ''
-                  }</button>`
-                : ''}`;
+            ${money_}`;
+    }
+
+    /**
+     * «+ Agregar servicio · 10% dcto.»: a clear button, in the footer of the wizard and in the appointment detail.
+     */
+    function addServiceButton(id, extraClass = '') {
+        return `<button type="button" class="agenda-add ${extraClass}" id="${id}">
+                    <span class="agenda-add__plus" aria-hidden="true">+</span>
+                    <span class="agenda-add__text"><strong>Agregar servicio</strong>${
+                        MULTI_PERCENT ? `<small>${MULTI_PERCENT}% dcto.</small>` : ''
+                    }</span>
+                </button>`;
     }
 
     function renderTimeStep() {
@@ -1265,9 +1273,26 @@ App.Pages.Agenda = (function () {
 
     function renderFooter() {
         const svc = bookedService();
+        const ready = Boolean(wizard.hour && svc && !needsLength());
+        const canAdd = visitIds().length < VisitPricing.MAX_SERVICES;
+        const confirmText = wizard.reschedule ? 'Confirmar cambio' : 'Confirmar cita';
 
-        if (!wizard.hour || !svc || needsLength()) {
+        if (!ready && !canAdd) {
             $wizardFooter.prop('hidden', true).empty();
+            return;
+        }
+
+        // Before the hour: the two options are already here, «Agregar servicio» or pick an hour to confirm.
+        if (!ready) {
+            $wizardFooter
+                .prop('hidden', false)
+                .html(
+                    `<div class="wizard-summary__sub">${needsLength() ? 'Elige el largo y la hora para confirmar.' : 'Elige una hora para confirmar.'}</div>
+                     <div class="wizard-footer__actions">
+                         ${addServiceButton('wizard-add-service')}
+                         <button type="button" class="agenda-primary" id="wizard-confirm" disabled>${ICONS.check} ${confirmText}</button>
+                     </div>`,
+                );
             return;
         }
 
@@ -1279,7 +1304,7 @@ App.Pages.Agenda = (function () {
             ? '<span class="agenda-spinner" aria-hidden="true"></span> Guardando…'
             : wizard.error
               ? 'Reintentar'
-              : `${ICONS.check} ${wizard.reschedule ? 'Confirmar cambio' : 'Confirmar cita'}`;
+              : `${ICONS.check} ${confirmText}`;
 
 
         $wizardFooter
@@ -1294,7 +1319,10 @@ App.Pages.Agenda = (function () {
                 </div>
                 ${wizard.error ? `<div class="agenda-error" role="alert">No se guardó: ${esc(wizard.error)}</div>` : ''}
                 ${change && !blocked ? `<div class="wizard-summary__sub">Ya pagó ${money(change.paid)}${change.due !== null ? ' · saldo ' + (money(change.due) || '$0') : ''}</div>` : ''}
-                <button type="button" class="agenda-primary" id="wizard-confirm" ${wizard.saving || blocked ? 'disabled' : ''}>${label}</button>`,
+                <div class="wizard-footer__actions">
+                    ${canAdd && !wizard.saving ? addServiceButton('wizard-add-service') : ''}
+                    <button type="button" class="agenda-primary" id="wizard-confirm" ${wizard.saving || blocked ? 'disabled' : ''}>${label}</button>
+                </div>`,
             );
     }
 
@@ -1681,7 +1709,7 @@ App.Pages.Agenda = (function () {
                     <div class="detail-sub">${esc(item.service_name || 'Servicio')}${money(item.price) ? ' · ' + money(item.price) : ''}</div>
                     ${visitLines(item)}
                     ${paymentLine(item)}
-                    <button type="button" class="wizard-link detail-add-service" id="detail-add-service">+ Agregar servicio</button>
+                    ${addServiceButton('detail-add-service', 'detail-add-service')}
                     <div class="detail-when">
                         <span class="detail-when__day">${esc(dayLabel(date, true))}</span>
                         <span class="detail-when__label">Hora de inicio</span>
@@ -2823,7 +2851,7 @@ App.Pages.Agenda = (function () {
             renderWizard();
         });
 
-        $wizardBody.on('click', '#wizard-add-service', () => {
+        $wizardFooter.on('click', '#wizard-add-service', () => {
             wizard.notes = ($('#wizard-notes').val() || '').trim();
             wizard.adding = true;
             wizard.step = 2;

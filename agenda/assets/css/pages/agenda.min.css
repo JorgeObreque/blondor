@@ -2090,7 +2090,82 @@ body:has(#agenda-page) #footer {
   font-size: 14px;
 }
 
+/* «+ Agregar servicio · 10% dcto.»: botón claro, al lado de «Confirmar cita» y en el detalle de la cita. */
+.agenda-add {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 14px 0 10px;
+  border: 1.5px dashed var(--ag-warn);
+  border-radius: 16px;
+  background: var(--ag-warn-soft);
+  color: var(--ag-ink);
+  text-align: left;
+}
+
+.agenda-add__plus {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ag-warn);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.agenda-add__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.agenda-add__text strong {
+  font-size: 15px;
+}
+
+.agenda-add__text small {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ag-warn);
+}
+
+.wizard-footer__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.wizard-footer__actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.wizard-footer__actions .agenda-primary {
+  padding: 0 10px;
+  font-size: 16px;
+}
+
 .detail-add-service {
-  min-height: 36px;
-  margin-top: 2px;
+  width: 100%;
+  margin-top: 10px;
+  justify-content: flex-start;
+}
+
+/* Celulares: sin el ✓ para que «Confirmar cambio» quepa en una línea al lado de «Agregar servicio». */
+@media (max-width: 440px) {
+  .wizard-footer__actions .agenda-primary svg {
+    display: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .wizard-footer__actions .agenda-add__plus {
+    display: none;
+  }
 }

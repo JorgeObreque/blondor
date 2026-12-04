@@ -18,6 +18,13 @@ $time = setting('time_format') === 'regular'
 $duration = $summary['duration'] < 60
     ? $summary['duration'] . ' min'
     : floor($summary['duration'] / 60) . ' h' . ($summary['duration'] % 60 ? ' ' . $summary['duration'] % 60 . ' min' : '');
+// Blondor: una visita de varios servicios: "Más de 3 horas" (el servicio que más demora).
+$longest = (int) ($summary['visit_longest'] ?? 0);
+if ($longest > 0) {
+    $duration = 'Más de ' . ($longest % 60 === 0
+        ? ($longest / 60) . ($longest === 60 ? ' hora' : ' horas')
+        : ($longest < 60 ? $longest . ' min' : floor($longest / 60) . ' h ' . $longest % 60 . ' min'));
+}
 $price = $summary['price'] > 0
     ? ($summary['price_type'] === 'from' ? 'desde ' : '') . '$' . number_format($summary['price'], 0, ',', '.')
     : '';
@@ -56,7 +63,7 @@ $service_name = mb_strtoupper(mb_substr($service_name, 0, 1)) . mb_substr($servi
                 <?php component('visit_lines', ['lines' => $summary['lines'], 'total_text' => $price ?: 'A confirmar en el salón']); ?>
             <?php endif; ?>
             <ul class="bk-summary__facts">
-                <li><?= !empty($summary['duration_estimated']) ? 'aprox. ' : '' ?><?= e($duration) ?></li>
+                <li><?= !empty($summary['duration_estimated']) && !$longest ? 'aprox. ' : '' ?><?= e($duration) ?></li>
                 <?php if ($price && empty($summary['lines'])): ?><li><?= e($price) ?></li><?php endif; ?>
             </ul>
             <p class="bk-summary__where"><?= e($address) ?></p>

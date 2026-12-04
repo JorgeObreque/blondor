@@ -75,15 +75,15 @@ async function main() {
         // 1. El link de la promo cae en el paso de hora, con el botón para agregar otro servicio.
         await page.goto(BASE_URL + '/index.php/booking?service=' + PROMO_ID, {waitUntil: 'networkidle2'});
         await page.waitForSelector('.bk-step[data-step="time"]:not([hidden])', {timeout: 15000});
-        await page.waitForSelector('#bk-visit-add', {visible: true, timeout: 10000});
-        check(true, 'el link de la promo muestra «Agregar otro servicio»');
+        await page.waitForSelector('#bk-bar-add', {visible: true, timeout: 10000});
+        check(true, 'el link de la promo muestra «Agregar servicio» junto a «Continuar»');
         await page.waitForFunction(() => document.querySelectorAll('#bk-slots .bk-slot').length > 0, {timeout: 30000});
         const singleHours = await page.$$eval('#bk-slots .bk-slot', (items) => items.map((item) => item.dataset.time));
         const singleDay = await page.$eval('.bk-day[aria-checked="true"]', (item) => item.dataset.date);
         await shot(page, '1-promo');
 
         // 2. Agregar el botox: la hoja lista los servicios con −10% y el botox pide el largo.
-        await page.click('#bk-visit-add');
+        await page.click('#bk-bar-add');
         await page.waitForSelector('#bk-add-sheet:not([hidden]) [data-add]', {timeout: 5000});
         const offTags = await page.$$eval('#bk-add-list .bk-svc__off', (items) => items.length);
         check(offTags > 0, 'la hoja muestra servicios con −10% (' + offTags + ')');
@@ -140,6 +140,8 @@ async function main() {
         await page.waitForSelector('.bk-step[data-step="details"]:not([hidden])', {timeout: 15000});
         const summaryLines = await page.$$eval('#bk-summary .bk-visit__line', (items) => items.length);
         check(summaryLines === 2, 'el resumen muestra los 2 servicios');
+        const summaryTime = await text(page, '#bk-summary .bk-summary__facts li:first-child');
+        check(/^Más de /.test(summaryTime), 'la duración de la visita es «Más de …» (el servicio más largo): ' + summaryTime);
         const summaryTotal = await text(page, '#bk-summary .bk-visit__total');
 
         await page.type('#first-name', 'Prueba');

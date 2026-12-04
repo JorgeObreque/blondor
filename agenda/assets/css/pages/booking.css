@@ -1127,6 +1127,86 @@ body.bk-locked {
   text-overflow: ellipsis;
 }
 
+.bk-bar__add {
+  flex: none;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 8px;
+  border: 1.5px dashed var(--bk-promo-line);
+  border-radius: 26px;
+  background: var(--bk-promo-soft);
+  color: var(--bk-ink);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.bk-bar__add[hidden] {
+  display: none;
+}
+
+.bk-bar__add .bk-visit__plus {
+  width: 34px;
+  height: 34px;
+}
+
+.bk-bar__add span:last-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.bk-bar__add strong {
+  font-size: 14px;
+}
+
+.bk-bar__add small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--bk-promo);
+}
+
+.bk:has(.bk-bar--add:not([hidden])) {
+  padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Con «Agregar servicio» la barra usa dos filas: el resumen arriba y los dos botones abajo, del mismo ancho. */
+.bk-bar--add {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.bk-bar--add .bk-bar__text {
+  flex-basis: 100%;
+}
+
+.bk-bar--add .bk-bar__add,
+.bk-bar--add .bk-primary {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+}
+
+.bk-bar--add .bk-bar__add {
+  flex-grow: 1.2;
+}
+
+.bk-bar--add .bk-primary {
+  padding: 0 12px;
+}
+
+/* Celulares angostos: sin el círculo del «+» para que quepa el texto. */
+@media (max-width: 350px) {
+  .bk-bar__add {
+    padding: 0 12px;
+  }
+
+  .bk-bar__add .bk-visit__plus {
+    display: none;
+  }
+}
+
 .bk-primary {
   height: 52px;
   padding: 0 22px;
@@ -1531,6 +1611,13 @@ body.bk-locked {
   padding: 0 4px;
   font-size: 13px;
   color: var(--bk-muted);
+}
+
+.bk-visit__time {
+  margin: 8px 4px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bk-ink);
 }
 
 .bk-visit__add {

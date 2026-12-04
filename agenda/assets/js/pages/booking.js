@@ -33,6 +33,7 @@ App.Pages.Booking = (function () {
     const $bar = $('#bk-bar');
     const $barText = $('#bk-bar-text');
     const $next = $('#bk-next');
+    const $barAdd = $('#bk-bar-add');
     const $toast = $('#bk-toast');
     const $lengths = $('#bk-lengths');
     const $lengthChips = $('#bk-length-chips');
@@ -316,11 +317,27 @@ App.Pages.Booking = (function () {
      * otherwise the booked duration. The booked duration keeps blocking the agenda.
      */
     function clientDurationText(item, minutes = item.duration) {
+        // A visit of several services: "Más de 3 horas", the longest service (they may overlap at the salon).
+        if (item.visit && item.visit.lines.length > 1) {
+            return moreThanText(Math.max(...item.visit.lines.map((line) => line.client_duration)));
+        }
+
         if (item.client_duration) {
             return 'aprox. ' + durationText(Math.max(item.client_duration, minutes));
         }
 
         return durationText(minutes);
+    }
+
+    /**
+     * "Más de 3 horas", "Más de 1 hora", "Más de 1 h 20 min", "Más de 45 min".
+     */
+    function moreThanText(total) {
+        if (total >= 60 && total % 60 === 0) {
+            return 'Más de ' + total / 60 + (total === 60 ? ' hora' : ' horas');
+        }
+
+        return 'Más de ' + durationText(total);
     }
 
     function timeText(hhmm) {
@@ -631,6 +648,11 @@ App.Pages.Booking = (function () {
         }
 
         $bar.prop('hidden', false);
+
+        const canAdd = state.step === 'time' && canAddService();
+
+        $barAdd.prop('hidden', !canAdd).find('small').text(MULTI_PERCENT + '% dcto.');
+        $bar.toggleClass('bk-bar--add', canAdd);
 
         if (state.step === 'time') {
             const ready = Boolean(state.date && state.time);
@@ -1155,32 +1177,27 @@ App.Pages.Booking = (function () {
     }
 
     /**
-     * The services of the visit and the button to add another one (10% off the ones that are not a promotion).
+     * Whether another service can join the visit (10% off the ones that are not a promotion). The button to add it
+     * sits in the bottom bar, next to «Continuar», where the client looks.
+     */
+    function canAddService() {
+        return canChangeServices() && visitIds().length < VisitPricing.MAX_SERVICES && addableServices().length > 0;
+    }
+
+    /**
+     * The services of the visit with their prices (only with two or more).
      */
     function renderVisit() {
-        const canAdd = canChangeServices() && visitIds().length < VisitPricing.MAX_SERVICES && addableServices().length > 0;
-        const show = isVisit() || canAdd;
+        $visit.prop('hidden', !isVisit());
 
-        $visit.prop('hidden', !show);
-
-        if (!show) {
+        if (!isVisit()) {
             return;
         }
 
         $visit.html(`
-            ${isVisit()
-                ? `<p class="bk-label">Tu visita</p>${breakdownHtml(quoteLines(), priceText(booked()), canChangeServices())}`
-                : ''}
-            ${canAdd
-                ? `<button type="button" class="bk-visit__add" id="bk-visit-add">
-                       <span class="bk-visit__plus" aria-hidden="true">+</span>
-                       <span>
-                           <strong>Agregar otro servicio</strong>
-                           <small>${esc(MULTI_PERCENT)}% dcto. en los servicios sin promoción</small>
-                       </span>
-                   </button>`
-                : ''}
-        `);
+            <p class="bk-label">Tu visita</p>
+            ${breakdownHtml(quoteLines(), priceText(booked()), canChangeServices())}
+            <p class="bk-visit__time">Duración: ${esc(clientDurationText(booked()).replace(/^Más/, 'más'))}</p>`);
     }
 
     function addRow(item) {
@@ -2110,7 +2127,7 @@ App.Pages.Booking = (function () {
         $pickedService.on('click', () => goBack());
 
         $visit.on('click', '[data-remove]', (event) => removeService(Number(event.currentTarget.dataset.remove)));
-        $visit.on('click', '#bk-visit-add', () => openAddSheet(true));
+        $barAdd.on('click', () => openAddSheet(true));
         $addList.on('click', '[data-add]', (event) => addService(Number(event.currentTarget.dataset.add)));
         $addSearch.on('input', renderAddList);
         $('#bk-add-close').on('click', () => openAddSheet(false));

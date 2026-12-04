@@ -366,6 +366,12 @@ class Visit_services
             ? $client_duration
             : null;
 
+        // The client sees "Más de 3 horas": the longest service of the visit (the services may overlap at the salon).
+        $service['visit_longest'] = max(array_map(
+            fn($line) => max((int) $line['duration'], $this->client_duration_of((int) $line['id_services'])),
+            $stored,
+        ));
+
         return $service;
     }
 

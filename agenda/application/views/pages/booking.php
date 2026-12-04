@@ -101,7 +101,7 @@ $manage_mode = vars('manage_mode');
                 <span class="bk-picked__change">Cambiar</span>
             </button>
 
-            <!-- Blondor: los servicios de la visita y «Agregar otro servicio» (10% dcto. en los que no son promoción). -->
+            <!-- Blondor: los servicios de la visita con su desglose (10% dcto. en los que no son promoción). -->
             <div class="bk-visit" id="bk-visit" hidden><!-- JS --></div>
 
             <div class="bk-providers" id="bk-lengths" hidden>
@@ -214,6 +214,11 @@ $manage_mode = vars('manage_mode');
     <!-- Barra inferior fija: resumen + acción del paso -->
     <footer class="bk-bar" id="bk-bar" hidden>
         <div class="bk-bar__text" id="bk-bar-text"></div>
+        <!-- Blondor: «Agregar otro servicio» al lado de «Continuar», en el paso de la hora. -->
+        <button type="button" class="bk-bar__add" id="bk-bar-add" hidden>
+            <span class="bk-visit__plus" aria-hidden="true">+</span>
+            <span><strong>Agregar servicio</strong><small><!-- JS: % dcto. --></small></span>
+        </button>
         <button type="button" class="bk-primary" id="bk-next">Continuar</button>
     </footer>
 

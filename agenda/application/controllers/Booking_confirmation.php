@@ -83,6 +83,8 @@ class Booking_confirmation extends EA_Controller
                 'start' => $appointment['start_datetime'],
                 'duration' => $duration > 0 ? $duration : (int) $service['duration'],
                 'duration_estimated' => $estimated,
+                // Blondor: una visita de varios servicios muestra "Más de X", X = el servicio que más demora.
+                'visit_longest' => (int) ($service['visit_longest'] ?? 0),
                 'price' => $price,
                 // Con el largo elegido el precio es exacto; una visita, cuando todos sus servicios lo son.
                 'price_type' => !empty($service['visit_lines'])
