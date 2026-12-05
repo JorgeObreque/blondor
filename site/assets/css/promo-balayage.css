@@ -419,3 +419,23 @@
 .pb-slot:focus-visible small {
   color: var(--blue);
 }
+
+/* Peinado de regalo ------------------------------------------------------------ */
+
+.pb-gift {
+  width: fit-content;
+  margin: 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--promo-soft);
+  color: var(--promo);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.pb-gift--dark {
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  font-size: 16px;
+}
