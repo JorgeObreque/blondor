@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /agenda/
+Disallow: /agenda_old/
+Disallow: /cgi-bin/
+Disallow: /includes/mail.php
+
+Sitemap: https://blondor.cl/sitemap.xml

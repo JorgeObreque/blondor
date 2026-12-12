@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Páginas públicas de blondor.cl. Si agregas o quitas una página, actualízala aquí y cambia lastmod. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <url>
+        <loc>https://blondor.cl/</loc>
+        <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
+        <loc>https://blondor.cl/promo-balayage.html</loc>
+        <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
+        <loc>https://blondor.cl/promo-corte.html</loc>
+        <lastmod>2026-12-12</lastmod>
+    </url>
+    <url>
+        <loc>https://blondor.cl/politicas.html</loc>
+        <lastmod>2026-12-12</lastmod>
+    </url>
+</urlset>

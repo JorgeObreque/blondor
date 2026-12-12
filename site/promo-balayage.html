@@ -16,12 +16,55 @@
     <meta property="og:description" content="Precio único para todo largo, de lunes a miércoles, con peinado de regalo. Reserva tu hora online.">
     <meta property="og:url" content="https://blondor.cl/promo-balayage.html">
     <meta property="og:image" content="https://blondor.cl/assets/promo-balayage/hero-1200.webp">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="1600">
+    <meta property="og:image:alt" content="Balayage rubio luminoso hecho en Blondor">
+    <meta name="twitter:card" content="summary_large_image">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="assets/css/site.css?v=8">
     <link rel="stylesheet" href="assets/css/promo-balayage.css?v=5">
+
+    <!-- Datos para Google. Si cambia el precio de la promoción, cámbialo aquí también. -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "Service",
+                "name": "Balayage",
+                "serviceType": "Balayage",
+                "description": "Balayage con precio único para todo largo, de lunes a miércoles y con peinado de regalo, en Blondor: Av. Apoquindo 4900, Las Condes. Mira trabajos reales del salón y reserva tu hora online.",
+                "url": "https://blondor.cl/promo-balayage.html",
+                "image": "https://blondor.cl/assets/promo-balayage/hero-1200.webp",
+                "areaServed": "Las Condes",
+                "provider": {
+                    "@type": "HairSalon",
+                    "@id": "https://blondor.cl/#salon",
+                    "name": "Blondor",
+                    "url": "https://blondor.cl/",
+                    "telephone": "+56966756614",
+                    "address": {
+                        "@type": "PostalAddress",
+                        "streetAddress": "Av. Apoquindo 4900, local 53",
+                        "addressLocality": "Las Condes",
+                        "addressRegion": "Región Metropolitana",
+                        "addressCountry": "CL"
+                    }
+                }
+            },
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    { "@type": "ListItem", "position": 1, "name": "Blondor", "item": "https://blondor.cl/" },
+                    { "@type": "ListItem", "position": 2, "name": "Balayage en promoción", "item": "https://blondor.cl/promo-balayage.html" }
+                ]
+            }
+        ]
+    }
+    </script>
 </head>
 <!-- Landing de la promoción de balayage (destino de los anuncios). data-service es el servicio en promoción de la
      agenda y data-regular el servicio normal del que es descuento: precio, días y cupos se leen de la agenda

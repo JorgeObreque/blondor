@@ -68,6 +68,19 @@ ssh blondor.web 'cd ~/blondor && git pull --ff-only && cd agenda && php index.ph
 Fuera de git en el servidor: `agenda/config.php`, `agenda/.well-known`, `agenda/cgi-bin`, el contenido de
 `agenda/storage` y, en `public_html`, `.well-known`, `cgi-bin`, `agenda_old` y las páginas del hosting.
 
+### SEO de blondor.cl
+
+Todo está escrito a mano en `site/` y se despliega con el resto:
+
+- Cada página tiene en su `<head>` el título, `description`, `canonical`, Open Graph (vista previa en WhatsApp e
+  Instagram) y, en la portada y las promociones, datos para Google en JSON-LD. El precio de la promo de corte está
+  también en su JSON-LD: si cambia, cámbialo ahí.
+- `site/sitemap.xml`: agrega ahí cada página pública nueva y actualiza `lastmod`. `site/robots.txt` lo anuncia.
+- `site/.htaccess`: redirige www → blondor.cl, `/index.html` y las páginas viejas del hosting a la portada;
+  compresión y caché del navegador (CSS/JS 30 días: sube el `?v=` al cambiarlos).
+- Archivo nuevo en la raíz de `site/` → después del `git pull`, `ssh blondor.web 'bash -s' < scripts/prod_link_site.sh`.
+- Search Console: el sitemap se envía una vez en https://search.google.com/search-console (propiedad blondor.cl).
+
 ## Gift cards (Webpay Plus)
 
 - Venta en blondor.cl (sección «Gift cards») → `agenda/gift_cards/checkout` → Webpay → la gift card se activa solo
