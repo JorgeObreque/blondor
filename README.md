@@ -73,13 +73,19 @@ Fuera de git en el servidor: `agenda/config.php`, `agenda/.well-known`, `agenda/
 Todo está escrito a mano en `site/` y se despliega con el resto:
 
 - Cada página tiene en su `<head>` el título, `description`, `canonical`, Open Graph (vista previa en WhatsApp e
-  Instagram) y, en la portada y las promociones, datos para Google en JSON-LD. El precio de la promo de corte está
-  también en su JSON-LD: si cambia, cámbialo ahí.
+  Instagram) y, en la portada y las promociones, datos para Google en JSON-LD.
+- Los precios los pone la agenda: `.htaccess` sirve la portada y las promociones a través de `site/seo.php`, que lee
+  `public_catalog` (caché de 5 minutos) y escribe los precios vigentes en el HTML: catálogo de servicios en el
+  JSON-LD de la portada y, en cada promoción, el precio escrito en `#pb-now`/`#pb-was` se reemplaza en título,
+  descripción, Open Graph, JSON-LD y textos. Un cambio de precio en la agenda se ve en Google a más tardar 5 minutos
+  después (cuando Google vuelva a pasar). Si la agenda no responde, se sirven los textos del HTML.
+- Promoción nueva con landing: agrégala a `PAGES` en `seo.php`, a la regla de `.htaccess` y a `sitemap.xml`.
 - `site/sitemap.xml`: agrega ahí cada página pública nueva y actualiza `lastmod`. `site/robots.txt` lo anuncia.
 - `site/.htaccess`: redirige www → blondor.cl, `/index.html` y las páginas viejas del hosting a la portada;
   compresión y caché del navegador (CSS/JS 30 días: sube el `?v=` al cambiarlos).
 - Archivo nuevo en la raíz de `site/` → después del `git pull`, `ssh blondor.web 'bash -s' < scripts/prod_link_site.sh`.
-- Search Console: el sitemap se envía una vez en https://search.google.com/search-console (propiedad blondor.cl).
+- Search Console: propiedad `https://blondor.cl/` en la cuenta que administra el Perfil de Empresa, verificada con
+  `site/google5d779454ad932d74.html` (no borrarlo). El sitemap ya está enviado.
 
 ## Gift cards (Webpay Plus)
 

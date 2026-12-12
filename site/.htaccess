@@ -16,6 +16,13 @@
     RewriteCond %{THE_REQUEST} \s/+index\.html[\s?] [NC]
     RewriteRule ^index\.html$ https://blondor.cl/ [R=301,L]
     RewriteRule ^(home|index2)\.html$ https://blondor.cl/ [R=301,L,NC]
+
+    # Portada y promociones pasan por seo.php, que escribe en el HTML los precios vigentes de la agenda.
+    # seo.php no se abre directo (sería una copia de la portada para Google).
+    RewriteCond %{THE_REQUEST} \s/+seo\.php [NC]
+    RewriteRule ^seo\.php$ - [R=404,L]
+    RewriteRule ^(index\.html)?$ seo.php?p=index.html [L,QSA]
+    RewriteRule ^(promo-balayage|promo-corte)\.html$ seo.php?p=$1.html [L,QSA]
 </IfModule>
 
 # Compresión: el HTML, CSS y JS viajan comprimidos.
